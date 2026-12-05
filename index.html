@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en" style="color-scheme:dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0F14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Clearway commute test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0B0F14;color:#E8EDF2;font:16px/1.45 -apple-system,system-ui,Inter,sans-serif;padding:max(20px,env(safe-area-inset-top)) 16px 40px}
+h1{font-size:14px;font-weight:600;color:#9AA6B2;margin:0 0 12px;letter-spacing:.3px}
+.card{background:#151B23;border-radius:18px;padding:16px;margin-bottom:12px}
+.big{font-size:38px;font-weight:700;line-height:1.08}
+.mid{font-size:20px;font-weight:600}
+.muted{color:#9AA6B2;font-size:14px}
+.ok{color:#5CC8FF}.no{color:#FF9A4D}
+button{width:100%;min-height:56px;border:0;border-radius:14px;font-weight:600;font-size:17px;font-family:inherit;margin-top:10px;cursor:pointer}
+.primary,.on{background:#5CC8FF!important;color:#06202E!important}.ghost{background:#1E2731;color:#E8EDF2}.warn{background:#3A2312;color:#FFD9BD}
+.row2{display:flex;gap:10px}.row2 button{flex:1}
+.x{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #222C37}
+.x:first-of-type{border-top:0}
+.x .n{font-weight:700;font-size:18px}
+.x .s{font-size:15px;font-weight:600;text-align:right;white-space:nowrap}
+.x.best{background:#0F2A3A;border-radius:12px;padding:10px;border-top:0;margin:4px -6px}
+.strip{position:relative;height:16px;border-radius:5px;background:#22303E;overflow:hidden;margin-top:4px}
+.strip i{position:absolute;top:3px;bottom:3px;border-radius:3px;background:#FF9A4D}
+.strip b{position:absolute;top:0;bottom:0;width:3px;background:#5CC8FF;left:calc(50% - 1px)}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+input[type=number]{width:76px;height:44px;border-radius:10px;border:1px solid #263040;background:#0B0F14;color:#E8EDF2;font-size:17px;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:6px 0;border-top:1px solid #222C37}td:last-child{text-align:right}
+#drive{display:none}
+#callBox{border-radius:22px;padding:22px 18px;text-align:center;background:#151B23;margin-bottom:12px}
+#callBox.go{background:#0F3347}#callBox.stop{background:#3A2312}
+#log li{font-size:13px;color:#C9D4DE;margin-bottom:4px}
+ul{padding-left:18px;margin:8px 0 0}
+select{width:100%;height:48px;border-radius:12px;border:1px solid #263040;background:#0B0F14;color:#E8EDF2;font-size:16px;padding:0 10px;margin-top:8px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px}.chk input{width:24px;height:24px}
+#askBtn{min-height:72px;font-size:20px}
+#heard{min-height:20px;margin-top:6px}
+</style>
+</head>
+<body>
+<h1 id="title">CLEARWAY · 50 / 58 / 61 AVE</h1>
+
+<div id="plan">
+  <div class="row2" style="margin-bottom:12px"><button class="ghost" id="mWork" style="margin-top:0">To work</button><button class="ghost" id="mHome" style="margin-top:0">Going home</button><button class="ghost" id="mTest" style="margin-top:0">Test</button></div>
+  <div id="planBody">
+  <div class="card">
+    <div class="muted" id="nowLine">—</div>
+    <div class="big" id="head">—</div>
+    <div class="muted" id="headSub" style="margin-top:4px">—</div>
+  </div>
+  <div class="card">
+    <div class="muted">If you leave now</div>
+    <div id="planRows"></div>
+    <div class="muted" style="margin-top:6px">Orange = gate likely down. Blue line = when you'd get there.</div>
+  </div>
+  <div class="card">
+    <div class="mid">Best turn by leave time</div>
+    <table id="byLeave"></table>
+  </div>
+  <div class="card">
+    <button class="ghost" id="trafficBtn" style="margin-top:0">Use my location + live traffic</button>
+    <div class="muted" id="trafficLine" style="margin:8px 0 12px">Not checked yet: using your minutes estimate below.</div>
+    <details style="margin-bottom:12px"><summary style="font-size:15px;min-height:44px;display:flex;align-items:center">Live traffic setup (Mapbox token)</summary>
+      <div class="muted" style="margin:6px 0">Paste your public Mapbox token (starts with pk.). It is saved on this phone only.</div>
+      <input id="mbIn" type="password" autocomplete="off" placeholder="pk.…" style="width:100%;height:48px;border-radius:12px;border:1px solid #263040;background:#0B0F14;color:#E8EDF2;font-size:16px;padding:0 12px">
+      <button class="ghost" id="mbSave">Save token</button>
+    </details>
+    <label><span id="drvLabel">Minutes from home to the 61 Ave turn</span> <input type="number" id="drv" min="1" max="60" step="1"></label>
+    <div class="muted" style="margin-top:6px" id="drvNote">50 and 58 Ave are estimated about 1½ min and 40 s earlier on Macleod.</div>
+  </div>
+  <div class="card">
+    <div class="mid">Voice</div>
+    <select id="voiceSel" aria-label="Voice"></select>
+    <button class="ghost" id="testVoice">Test voice</button>
+    <label class="chk"><input type="checkbox" id="packChk"> Use natural voice pack when available</label>
+    <div class="muted" id="packLine" style="margin-top:6px">Natural voice pack: checking…</div>
+    <details style="margin-top:10px"><summary style="font-size:15px;font-weight:600;min-height:44px;display:flex;align-items:center">Set up natural voice (ElevenLabs)</summary>
+      <div class="muted" style="margin:6px 0">Paste your ElevenLabs API key. It is used only to create the clips and is not saved. Uses about 3,000 of your 10,000 free monthly credits.</div>
+      <input id="elKey" type="password" autocomplete="off" placeholder="ElevenLabs API key" style="width:100%;height:48px;border-radius:12px;border:1px solid #263040;background:#0B0F14;color:#E8EDF2;font-size:16px;padding:0 12px">
+      <button class="ghost" id="elLoad">Load my voices</button>
+      <select id="elVoice" aria-label="ElevenLabs voice"></select>
+      <label class="chk"><input type="checkbox" id="regenChk"> Replace clips I already have</label>
+      <button class="primary" id="genBtn">Create voice pack</button>
+      <div class="muted" id="genLine" style="margin-top:8px"></div>
+      <div class="muted" style="margin-top:12px">Backup: import numbered audio files (01.mp3, 02.mp3…) made from the phrase list.</div>
+      <button class="ghost" id="copyPhrases">Copy numbered phrase list</button>
+      <input type="file" id="importIn" accept="audio/*" multiple style="margin-top:10px;color:#E8EDF2">
+    </details>
+    <label class="chk"><input type="checkbox" id="listenChk"> Listen for a question after each call</label>
+    <div class="muted" style="margin-top:6px">Say things like "which avenue?", "is 58 clear?", "how long?", "repeat" or "quiet".</div>
+  </div>
+  <button class="primary" id="startBtn">Start drive (GPS + voice)</button>
+  <div class="muted" style="margin-top:8px">Tap as you pull out and allow location. Keep the page open, screen on. No taps needed while driving.</div>
+  </div>
+  <div id="testHome" style="display:none">
+    <div class="card">
+      <div class="mid">Gate watch (parked)</div>
+      <div class="muted" style="margin-top:4px">Park safely with a clear view of one crossing. Tap when the gate goes down and when it goes up. Checks how long gates really stay down and whether the train times are right.</div>
+      <button class="primary" id="gateStart">Start gate watch</button>
+    </div>
+    <div class="card">
+      <div class="mid">Test loop (driving)</div>
+      <div class="muted" style="margin-top:4px">Drive a loop that crosses the tracks again and again. Every pass is logged on its own: what Clearway predicted, and whether you stopped. No taps while driving. Drive normally and ignore the advice.</div>
+      <label class="chk"><input type="checkbox" id="loopSpeakChk"> Speak calls during the loop</label>
+      <button class="primary" id="loopStart">Start test loop</button>
+    </div>
+    <div class="card">
+      <div class="mid">Simulator (at your desk)</div>
+      <div class="muted" style="margin-top:4px">A fake car drives a map while the real schedule runs, with surprises built in. Clearway's real engine and voice react as if you were driving. A report at the end flags every awkward moment.</div>
+      <select id="simScen" aria-label="Scenario"></select>
+      <label style="margin-top:10px">Start speed <select id="simSpeedSel" aria-label="Speed" style="width:120px;margin:0"><option value="1">1× (feel it)</option><option value="2">2×</option><option value="4">4×</option><option value="8">8× (logic)</option></select></label>
+      <button class="primary" id="simStart">Start simulation</button>
+    </div>
+    <div class="card">
+      <div class="mid">Test results</div>
+      <div id="testSummary" class="muted" style="margin-top:6px">No test data yet.</div>
+      <button class="ghost" id="copyGates">Copy gate watch data (CSV)</button>
+      <button class="ghost" id="copyLaps">Copy test loop data (CSV)</button>
+      <button class="ghost" id="clearTests">Clear test data</button>
+    </div>
+  </div>
+</div>
+
+<div id="gate" style="display:none">
+  <div class="row2" style="margin-bottom:10px"><button class="ghost" id="gx50" style="margin-top:0">50 Ave</button><button class="ghost" id="gx58" style="margin-top:0">58 Ave</button><button class="ghost" id="gx61" style="margin-top:0">61 Ave</button></div>
+  <div class="card"><div class="muted">Next scheduled trains here</div><div id="gNext" style="margin-top:6px;font-size:17px"></div></div>
+  <div id="gState" class="card" style="text-align:center"><div class="big" id="gStateBig">Gate up</div><div class="muted" id="gStateSub">Tap when it goes down</div></div>
+  <div class="row2"><button class="warn" id="gDown" style="min-height:96px;font-size:22px">Gate down</button><button class="primary" id="gUp" style="min-height:96px;font-size:22px">Gate up</button></div>
+  <div class="muted" style="margin-top:12px">Tag the last closing (optional):</div>
+  <div class="row2"><button class="ghost" id="gN">Northbound</button><button class="ghost" id="gS">Southbound</button></div>
+  <div class="row2"><button class="ghost" id="gB">Both ways</button><button class="ghost" id="gF">Freight</button></div>
+  <div class="card" style="margin-top:12px"><div class="mid">This session</div><div id="gSum" class="muted" style="margin-top:6px"></div><ul id="gLog"></ul></div>
+  <button class="ghost" id="gUndo">Undo last tap</button>
+  <button class="ghost" id="gEnd">End gate watch</button>
+</div>
+
+<div id="drive">
+  <div id="simPanel" style="display:none;margin-bottom:12px">
+    <div id="simMap"></div>
+    <div class="muted" id="simClock" style="margin-top:6px"></div>
+    <div id="simBanner" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#262040;color:#E3DBFF;font-weight:600"></div>
+    <div class="row2"><button class="ghost" id="simPlay">Pause</button><button class="ghost" id="simTruth">Hide real gates</button></div>
+    <div class="row2"><button class="ghost" id="simX1">1×</button><button class="ghost" id="simX2">2×</button><button class="ghost" id="simX4">4×</button><button class="ghost" id="simX8">8×</button></div>
+    <div class="muted" style="margin-top:6px">Map: blue dot = you · white bars = CTrains (yellow = late or early) · red bar = freight · crossing dots show the real gate (orange = down) · “app:” labels show what Clearway believes. Schematic, not to exact scale.</div>
+    <div id="simReport" class="card" style="display:none;margin-top:12px">
+      <div class="mid" id="simRepHead"></div>
+      <ul id="simRepBody"></ul>
+      <div class="muted" style="margin-top:8px">Flags in order:</div>
+      <ul id="simRepList"></ul>
+      <button class="primary" id="simCopy">Copy full report</button>
+    </div>
+  </div>
+  <div id="callBox">
+    <div class="muted" id="gpsLine">Starting…</div>
+    <div class="big" id="callHead" style="margin:10px 0">Drive started</div>
+    <div class="mid" id="callSub">Calls come about 650 m before each avenue. After each call you can ask a question.</div>
+  </div>
+  <div class="card" id="loopCard" style="display:none"><div class="mid" id="loopLine">Test loop: 0 passes</div><div class="muted" id="loopLast" style="margin-top:4px"></div></div>
+  <div class="card"><div id="driveRows"></div></div>
+  <button class="primary" id="askBtn">Ask a question</button>
+  <div class="muted" id="heard"></div>
+  <button class="ghost" id="repeatBtn">Repeat the call</button>
+  <div class="row2"><button class="ghost" id="thruBtn">Got through</button><button class="warn" id="stopBtn">Got stopped</button></div>
+  <button class="ghost" id="freightBtn">Stopped by freight</button>
+  <button class="ghost" id="endBtn">End drive</button>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div class="mid">Trip log</div>
+  <ul id="log"></ul>
+  <button class="ghost" id="copyBtn">Copy log</button>
+</div>
+<div class="muted">Calgary Transit weekday schedule, all day (valid to Dec 18). 58 and 50 Ave times are estimated between stations. Gate windows are estimates. Freight trains are not predicted. Always obey the gates and signals.</div>
+
+<script>
+{
+const T={"61":[["N",15062],["N",15362],["N",15902],["N",16502],["N",16862],["N",17102],["N",17462],["N",17702],["N",18002],["N",18362],["N",18602],["S",18778],["N",18842],["N",19142],["S",19258],["N",19442],["N",20042],["S",20278],["S",20578],["N",20702],["S",21178],["N",21242],["N",21482],["S",21837],["N",21902],["S",22137],["N",22202],["S",22497],["N",22502],["S",22797],["N",22802],["S",23037],["N",23102],["S",23337],["N",23402],["S",23637],["N",23702],["S",23937],["N",24002],["S",24237],["N",24302],["S",24537],["N",24602],["S",24837],["N",24902],["S",25137],["N",25202],["S",25437],["N",25502],["S",25737],["N",25802],["S",26037],["N",26102],["S",26337],["N",26402],["S",26637],["N",26702],["S",26937],["N",27002],["S",27237],["N",27302],["S",27537],["N",27602],["S",27837],["N",27902],["S",28137],["N",28202],["S",28377],["N",28502],["S",28737],["N",28802],["S",29037],["N",29102],["S",29337],["N",29402],["S",29637],["N",29702],["S",29937],["N",30002],["S",30237],["N",30302],["S",30537],["N",30602],["S",30837],["N",30902],["S",31137],["N",31202],["S",31437],["N",31502],["S",31737],["N",31802],["S",32037],["S",32337],["N",32402],["S",32637],["S",32937],["N",33002],["S",33297],["N",33302],["S",33597],["S",33897],["N",33902],["S",34197],["S",34497],["N",34502],["S",34797],["N",34802],["S",35097],["N",35102],["S",35397],["N",35462],["S",35697],["N",35702],["S",35937],["N",36062],["S",36237],["N",36302],["S",36537],["N",36662],["S",36897],["N",36902],["S",37197],["S",37497],["N",37502],["S",38097],["N",38102],["N",38582],["S",38697],["S",39297],["N",39302],["S",39897],["N",39902],["S",40497],["N",40502],["S",41097],["N",41102],["S",41697],["N",41702],["S",42297],["N",42302],["S",42897],["N",42902],["S",43497],["N",43502],["S",44097],["N",44102],["S",44457],["N",44702],["S",45297],["N",45302],["S",45897],["N",45902],["S",46497],["N",46502],["N",46982],["S",47097],["S",47697],["N",47702],["S",48297],["N",48302],["S",48897],["N",48902],["S",49497],["N",49502],["N",49802],["S",50097],["N",50102],["S",50697],["N",50702],["N",51002],["S",51297],["N",51302],["N",51842],["S",51897],["N",52082],["S",52497],["N",52502],["S",52977],["N",53102],["N",53642],["S",53697],["N",53882],["S",54177],["N",54302],["N",54602],["S",54837],["N",54902],["N",55142],["S",55437],["N",55442],["S",55737],["N",55802],["S",56037],["N",56102],["S",56337],["N",56402],["S",56637],["N",56702],["S",56937],["N",57002],["S",57237],["N",57302],["S",57477],["N",57602],["S",57717],["S",57837],["N",57902],["S",58137],["N",58202],["S",58437],["N",58502],["S",58737],["N",58802],["S",59037],["N",59102],["S",59337],["N",59402],["S",59637],["N",59642],["N",59882],["S",59937],["N",60002],["S",60237],["N",60302],["S",60537],["N",60602],["S",60777],["N",60902],["S",61137],["N",61202],["S",61437],["N",61502],["S",61737],["N",61802],["S",62037],["N",62102],["S",62337],["N",62402],["S",62637],["N",62702],["S",62937],["N",62942],["S",63237],["N",63242],["S",63537],["N",63542],["S",63837],["N",63842],["S",64078],["N",64142],["S",64378],["N",64442],["S",64558],["N",64742],["S",64858],["N",65042],["S",65158],["N",65342],["S",65458],["S",65758],["S",65998],["N",66002],["S",66298],["N",66302],["S",66598],["S",66898],["N",66902],["S",67198],["S",67438],["N",67502],["S",67678],["N",68282],["S",68338],["S",68698],["N",68822],["S",69298],["N",69482],["S",69598],["S",69898],["N",69902],["S",70198],["S",70498],["N",70622],["N",71102],["S",71218],["S",71698],["N",71702],["S",72298],["N",72302],["N",72842],["S",72898],["S",73498],["N",73502],["S",74098],["N",74102],["S",74698],["N",74702],["S",75298],["N",75302],["S",75898],["N",75902],["S",76498],["N",76502],["S",77098],["N",77402],["S",77758],["N",78302],["S",78598],["S",79078],["N",79202],["S",79558],["S",79978],["N",80102],["S",80398],["N",81002],["S",81298],["N",81902],["S",82198],["N",82802],["S",83098],["N",83702],["S",83998],["N",84602],["S",84898],["N",85502],["S",85798],["N",86402],["S",86698],["N",87302],["S",87598],["N",88202],["S",88498],["N",89102],["S",89398],["S",90298],["S",91198],["S",92098],["S",92998]],"58":[["N",15094],["N",15394],["N",15934],["N",16534],["N",16894],["N",17134],["N",17494],["N",17734],["N",18034],["N",18394],["N",18634],["S",18746],["N",18874],["N",19174],["S",19226],["N",19474],["N",20074],["S",20246],["S",20546],["N",20734],["S",21146],["N",21274],["N",21514],["S",21794],["N",21934],["S",22094],["N",22234],["S",22454],["N",22534],["S",22754],["N",22834],["S",22994],["N",23134],["S",23294],["N",23434],["S",23594],["N",23734],["S",23894],["N",24034],["S",24194],["N",24334],["S",24494],["N",24634],["S",24794],["N",24934],["S",25094],["N",25234],["S",25394],["N",25534],["S",25694],["N",25834],["S",25994],["N",26134],["S",26294],["N",26434],["S",26594],["N",26734],["S",26894],["N",27034],["S",27194],["N",27334],["S",27494],["N",27634],["S",27794],["N",27934],["S",28094],["N",28234],["S",28334],["N",28534],["S",28694],["N",28834],["S",28994],["N",29134],["S",29294],["N",29434],["S",29594],["N",29734],["S",29894],["N",30034],["S",30194],["N",30334],["S",30494],["N",30634],["S",30794],["N",30934],["S",31094],["N",31234],["S",31394],["N",31534],["S",31694],["N",31834],["S",31994],["S",32294],["N",32434],["S",32594],["S",32894],["N",33034],["S",33254],["N",33334],["S",33554],["S",33854],["N",33934],["S",34154],["S",34454],["N",34534],["S",34754],["N",34834],["S",35054],["N",35134],["S",35354],["N",35494],["S",35654],["N",35734],["S",35894],["N",36094],["S",36194],["N",36334],["S",36494],["N",36694],["S",36854],["N",36934],["S",37154],["S",37454],["N",37534],["S",38054],["N",38134],["N",38614],["S",38654],["S",39254],["N",39334],["S",39854],["N",39934],["S",40454],["N",40534],["S",41054],["N",41134],["S",41654],["N",41734],["S",42254],["N",42334],["S",42854],["N",42934],["S",43454],["N",43534],["S",44054],["N",44134],["S",44414],["N",44734],["S",45254],["N",45334],["S",45854],["N",45934],["S",46454],["N",46534],["N",47014],["S",47054],["S",47654],["N",47734],["S",48254],["N",48334],["S",48854],["N",48934],["S",49454],["N",49534],["N",49834],["S",50054],["N",50134],["S",50654],["N",50734],["N",51034],["S",51254],["N",51334],["S",51854],["N",51874],["N",52114],["S",52454],["N",52534],["S",52934],["N",53134],["S",53654],["N",53674],["N",53914],["S",54134],["N",54334],["N",54634],["S",54794],["N",54934],["N",55174],["S",55394],["N",55474],["S",55694],["N",55834],["S",55994],["N",56134],["S",56294],["N",56434],["S",56594],["N",56734],["S",56894],["N",57034],["S",57194],["N",57334],["S",57434],["N",57634],["S",57674],["S",57794],["N",57934],["S",58094],["N",58234],["S",58394],["N",58534],["S",58694],["N",58834],["S",58994],["N",59134],["S",59294],["N",59434],["S",59594],["N",59674],["S",59894],["N",59914],["N",60034],["S",60194],["N",60334],["S",60494],["N",60634],["S",60734],["N",60934],["S",61094],["N",61234],["S",61394],["N",61534],["S",61694],["N",61834],["S",61994],["N",62134],["S",62294],["N",62434],["S",62594],["N",62734],["S",62894],["N",62974],["S",63194],["N",63274],["S",63494],["N",63574],["S",63794],["N",63874],["S",64046],["N",64174],["S",64346],["N",64474],["S",64526],["N",64774],["S",64826],["N",65074],["S",65126],["N",65374],["S",65426],["S",65726],["S",65966],["N",66034],["S",66266],["N",66334],["S",66566],["S",66866],["N",66934],["S",67166],["S",67406],["N",67534],["S",67646],["S",68306],["N",68314],["S",68666],["N",68854],["S",69266],["N",69514],["S",69566],["S",69866],["N",69934],["S",70166],["S",70466],["N",70654],["N",71134],["S",71186],["S",71666],["N",71734],["S",72266],["N",72334],["S",72866],["N",72874],["S",73466],["N",73534],["S",74066],["N",74134],["S",74666],["N",74734],["S",75266],["N",75334],["S",75866],["N",75934],["S",76466],["N",76534],["S",77066],["N",77434],["S",77726],["N",78334],["S",78566],["S",79046],["N",79234],["S",79526],["S",79946],["N",80134],["S",80366],["N",81034],["S",81266],["N",81934],["S",82166],["N",82834],["S",83066],["N",83734],["S",83966],["N",84634],["S",84866],["N",85534],["S",85766],["N",86434],["S",86666],["N",87334],["S",87566],["N",88234],["S",88466],["N",89134],["S",89366],["S",90266],["S",91166],["S",92066],["S",92966]],"50":[["N",15159],["N",15459],["N",15999],["N",16599],["N",16959],["N",17199],["N",17559],["N",17799],["N",18099],["N",18459],["S",18681],["N",18699],["N",18939],["S",19161],["N",19239],["N",19539],["N",20139],["S",20181],["S",20481],["N",20799],["S",21081],["N",21339],["N",21579],["S",21707],["N",21999],["S",22007],["N",22299],["S",22367],["N",22599],["S",22667],["N",22899],["S",22907],["N",23199],["S",23207],["N",23499],["S",23507],["N",23799],["S",23807],["N",24099],["S",24107],["N",24399],["S",24407],["N",24699],["S",24707],["N",24999],["S",25007],["N",25299],["S",25307],["N",25599],["S",25607],["N",25899],["S",25907],["N",26199],["S",26207],["N",26499],["S",26507],["N",26799],["S",26807],["N",27099],["S",27107],["N",27399],["S",27407],["N",27699],["S",27707],["N",27999],["S",28007],["S",28247],["N",28299],["N",28599],["S",28607],["N",28899],["S",28907],["N",29199],["S",29207],["N",29499],["S",29507],["N",29799],["S",29807],["N",30099],["S",30107],["N",30399],["S",30407],["N",30699],["S",30707],["N",30999],["S",31007],["N",31299],["S",31307],["N",31599],["S",31607],["N",31899],["S",31907],["S",32207],["N",32499],["S",32507],["S",32807],["N",33099],["S",33167],["N",33399],["S",33467],["S",33767],["N",33999],["S",34067],["S",34367],["N",34599],["S",34667],["N",34899],["S",34967],["N",35199],["S",35267],["N",35559],["S",35567],["N",35799],["S",35807],["S",36107],["N",36159],["N",36399],["S",36407],["N",36759],["S",36767],["N",36999],["S",37067],["S",37367],["N",37599],["S",37967],["N",38199],["S",38567],["N",38679],["S",39167],["N",39399],["S",39767],["N",39999],["S",40367],["N",40599],["S",40967],["N",41199],["S",41567],["N",41799],["S",42167],["N",42399],["S",42767],["N",42999],["S",43367],["N",43599],["S",43967],["N",44199],["S",44327],["N",44799],["S",45167],["N",45399],["S",45767],["N",45999],["S",46367],["N",46599],["S",46967],["N",47079],["S",47567],["N",47799],["S",48167],["N",48399],["S",48767],["N",48999],["S",49367],["N",49599],["N",49899],["S",49967],["N",50199],["S",50567],["N",50799],["N",51099],["S",51167],["N",51399],["S",51767],["N",51939],["N",52179],["S",52367],["N",52599],["S",52847],["N",53199],["S",53567],["N",53739],["N",53979],["S",54047],["N",54399],["N",54699],["S",54707],["N",54999],["N",55239],["S",55307],["N",55539],["S",55607],["N",55899],["S",55907],["N",56199],["S",56207],["N",56499],["S",56507],["N",56799],["S",56807],["N",57099],["S",57107],["S",57347],["N",57399],["S",57587],["N",57699],["S",57707],["N",57999],["S",58007],["N",58299],["S",58307],["N",58599],["S",58607],["N",58899],["S",58907],["N",59199],["S",59207],["N",59499],["S",59507],["N",59739],["S",59807],["N",59979],["N",60099],["S",60107],["N",60399],["S",60407],["S",60647],["N",60699],["N",60999],["S",61007],["N",61299],["S",61307],["N",61599],["S",61607],["N",61899],["S",61907],["N",62199],["S",62207],["N",62499],["S",62507],["N",62799],["S",62807],["N",63039],["S",63107],["N",63339],["S",63407],["N",63639],["S",63707],["N",63939],["S",63981],["N",64239],["S",64281],["S",64461],["N",64539],["S",64761],["N",64839],["S",65061],["N",65139],["S",65361],["N",65439],["S",65661],["S",65901],["N",66099],["S",66201],["N",66399],["S",66501],["S",66801],["N",66999],["S",67101],["S",67341],["S",67581],["N",67599],["S",68241],["N",68379],["S",68601],["N",68919],["S",69201],["S",69501],["N",69579],["S",69801],["N",69999],["S",70101],["S",70401],["N",70719],["S",71121],["N",71199],["S",71601],["N",71799],["S",72201],["N",72399],["S",72801],["N",72939],["S",73401],["N",73599],["S",74001],["N",74199],["S",74601],["N",74799],["S",75201],["N",75399],["S",75801],["N",75999],["S",76401],["N",76599],["S",77001],["N",77499],["S",77661],["N",78399],["S",78501],["S",78981],["N",79299],["S",79461],["S",79881],["N",80199],["S",80301],["N",81099],["S",81201],["N",81999],["S",82101],["N",82899],["S",83001],["N",83799],["S",83901],["N",84699],["S",84801],["N",85599],["S",85701],["N",86499],["S",86601],["N",87399],["S",87501],["N",88299],["S",88401],["N",89199],["S",89301],["S",90201],["S",91101],["S",92001],["S",92901]]};
+const X=[
+ {id:'50',name:'50 Avenue',lat:51.008718107685766,lon:-114.06416461614306,off:-100},
+ {id:'58',name:'58 Avenue',lat:51.001335244539284,lon:-114.06522523666436,off:-40},
+ {id:'61',name:'61 Avenue',lat:50.997701771188254,lon:-114.06580348862182,off:0}];
+const USUAL='61',PRE=40,POST=40,CALL=650;
+const MB='',MAX_LIVE=40*60;
+let mbOk=null,mbErr='';
+async function matrix(p){
+  const coords=[p.lon+','+p.lat].concat(X.map(c=>c.lon+','+c.lat)).join(';');
+  const tok=MB||store.get('mbToken','');if(!tok){mbOk=false;mbErr='Add your Mapbox token first';return null;}
+  const url='https://api.mapbox.com/directions-matrix/v1/mapbox/driving-traffic/'+coords+'?sources=0&annotations=duration&access_token='+encodeURIComponent(tok);
+  try{const r=await fetch(url);if(!r.ok){mbOk=false;mbErr='Traffic data error '+r.status;return null;}const j=await r.json();if(!j.durations||!j.durations[0]){mbOk=false;mbErr='No traffic data';return null;}mbOk=true;const o={};X.forEach((c,i)=>{const d=j.durations[0][i+1];if(d!=null)o[c.id]=d;});return o;}catch(e){mbOk=false;mbErr='Traffic data offline';return null;}
+}
+let mode=(new Date().getHours()>=12)?'home':'work';let autoMode=true;let testView=false,testLoop=false,loopSpeak=true,lapN=0,stopSec=0,lastFixT=null,commitPred=null,aveMin=1e9;
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let drvW=store.get('drv',12),drvH=store.get('drvH',3);
+let drv=drvW;
+function setMode(m,manual){mode=m;if(manual)autoMode=false;drv=m==='home'?drvH:drvW;$('drv').value=drv;
+  $('mWork').className='ghost'+(m==='work'&&!testView?' on':'');$('mHome').className='ghost'+(m==='home'&&!testView?' on':'');$('mTest').className='ghost'+(testView?' on':'');$('planBody').style.display=testView?'none':'block';$('testHome').style.display=testView?'block':'none';
+  $('title').textContent=m==='home'?'CLEARWAY · GOING HOME · 50 / 58 / 61 AVE':'CLEARWAY · TO WORK · MACLEOD SOUTHBOUND · 50 / 58 / 61 AVE';
+  $('drvLabel').textContent=m==='home'?'Minutes from work to the tracks':'Minutes from home to the 61 Ave turn';
+  $('drvNote').textContent=m==='home'?'Same estimate used for all three avenues until live traffic is on.':'50 and 58 Ave are estimated about 1½ min and 40 s earlier on Macleod.';
+  home=null;near50=false;if(typeof render==='function')render();}
+$('drv').addEventListener('input',e=>{const v=parseInt(e.target.value,10);if(v>0&&v<=60){drv=v;if(mode==='home'){drvH=v;store.set('drvH',v);}else{drvW=v;store.set('drv',v);}render();}});
+function now(){if(typeof SIM!=='undefined'&&SIM&&SIM.on)return {sec:Math.floor(SIM.t),wd:SIM.wd};const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Edmonton',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return {sec:(parseInt(g('hour'),10)%24)*3600+parseInt(g('minute'),10)*60+parseInt(g('second'),10),wd:g('weekday')};}
+function fmt(s,sec){s=Math.round(s);let h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+(sec?':'+String(x).padStart(2,'0'):'')+' '+ap}
+function blockAt(id,t){for(const [d,s] of T[id]){if(t>=s-PRE&&t<=s+POST)return {d,s,wait:Math.round(s+POST-t)};}return null}
+function nextAfter(id,t){for(const [d,s] of T[id]){if(s-PRE>t)return Math.round(s-PRE-t);}return null}
+let near50=false;
+function statusAll(arr){return X.map(c=>{const a=(mode==='home'&&c.id==='50'&&!near50)?null:arr[c.id];const b=a==null?null:blockAt(c.id,a);return {c,arr:a,b,ok:a!=null&&!b};});}
+function pick(st){const live=st.filter(s=>s.arr!=null);if(!live.length)return null;if(mode==='work'){const u=live.find(s=>s.c.id===USUAL&&s.ok);if(u)return u;const f=live.find(s=>s.ok);if(f)return f;}else{const f=live.filter(s=>s.ok).sort((a,b)=>a.arr-b.arr)[0];if(f)return f;}return live.slice().sort((a,b)=>(a.b.wait+a.arr)-(b.b.wait+b.arr))[0];}
+function strip(id,a){const t0=a-180,t1=a+180,R=360;let h='';for(const [d,s] of T[id]){const x=Math.max(s-PRE,t0),y=Math.min(s+POST,t1);if(y>x)h+='<i style="left:'+((x-t0)/R*100)+'%;width:'+((y-x)/R*100)+'%"></i>';}return '<div class="strip">'+h+'<b></b></div>';}
+let home=null;
+function plannedArr(start){const o={};const fresh=home&&(now().sec-home.at)<900;for(const c of X)o[c.id]=start+(fresh&&home.d[c.id]!=null?home.d[c.id]:drv*60+(mode==='home'?0:c.off));return o;}
+function rowsHTML(st,best,extra){return st.map(s=>'<div class="x'+(best&&s.c.id===best.c.id?' best':'')+'"><div class="n">'+s.c.id+' Ave</div><div>'+(s.arr!=null?'<span class="muted">~'+fmt(s.arr,1)+(extra&&extra[s.c.id]?' · '+extra[s.c.id]:'')+'</span>'+strip(s.c.id,s.arr):'<span class="muted">'+(mode==='home'&&s.c.id==='50'&&!near50?'not on your way home':'passed')+'</span>')+'</div><div class="s '+(s.arr==null?'':(s.ok?'ok':'no'))+'">'+(s.arr==null?'':(s.ok?'Clear':'Train ~'+s.b.wait+'s'))+'</div></div>').join('');}
+function render(){
+  const n=now();const wk=!['Sat','Sun'].includes(n.wd);
+  $('nowLine').textContent='Calgary time '+fmt(n.sec,1)+(wk?'':' · weekend: weekday schedule only');
+  const st=statusAll(plannedArr(n.sec));const best=pick(st);
+  const inHours=wk&&n.sec+drv*60>T['61'][0][1]-600&&n.sec+drv*60<T['61'][T['61'].length-1][1];
+  if(!inHours){$('head').textContent='Outside test hours';$('head').className='big';$('headSub').textContent='Weekday CTrain schedule only, about 4:30 AM to 1 AM.';}
+  else if(best&&best.ok){$('head').textContent='Leave now · cross at '+best.c.id;$('head').className='big ok';$('headSub').textContent=mode==='home'?best.c.id+' Ave looks clear soonest.':(best.c.id===USUAL?'Your usual turn looks clear.':'61 Ave likely has a train then. '+best.c.id+' Ave looks clear.');}
+  else{$('head').textContent='All three busy';$('head').className='big no';$('headSub').textContent='Shortest wait: '+best.c.id+' Ave, ~'+best.b.wait+' s. Leaving 30–60 s later may help.';}
+  $('planRows').innerHTML=rowsHTML(st,best);
+  let h='';for(let i=0;i<=8;i++){const L=n.sec+i*60;const s2=statusAll(plannedArr(L));const b=pick(s2);h+='<tr><td>Leave '+fmt(L)+'</td><td class="'+(b.ok?'ok':'no')+'">'+(b.ok?'Cross at '+b.c.id+' · clear':'Wait ~'+b.b.wait+'s at '+b.c.id)+'</td></tr>';}
+  $('byLeave').innerHTML=h;renderLog();
+}
+let voices=[],voiceId=store.get('voice',''),muted=false,listenOn=store.get('listen',true),lastState=null;
+function vrank(v){const s=(v.name+' '+v.voiceURI).toLowerCase();let r=0;if(s.includes('premium'))r=30;else if(s.includes('enhanced'))r=20;else if(s.includes('siri'))r=15;if(/en[-_](ca|us)/i.test(v.lang))r+=3;if(v.localService)r+=1;return r;}
+function loadVoices(){try{voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>vrank(b)-vrank(a));}catch(e){voices=[];}
+  if(!voices.length){$('voiceSel').innerHTML='<option>Default voice</option>';return;}
+  if(!voices.find(v=>v.voiceURI===voiceId))voiceId=voices[0].voiceURI;
+  $('voiceSel').innerHTML=voices.map(v=>'<option value="'+v.voiceURI.replace(/"/g,'&quot;')+'"'+(v.voiceURI===voiceId?' selected':'')+'>'+v.name.replace(/</g,'&lt;')+' · '+v.lang+(vrank(v)>=30?' · Premium':vrank(v)>=20?' · Enhanced':'')+'</option>').join('');}
+try{speechSynthesis.onvoiceschanged=loadVoices;}catch(e){}
+const IDS=['50','58','61'];
+const PHRASES=(()=>{const f=['It should be clear.','All crossings are busy.','Heading home.','Watching 58 and 61 Avenue.','Drive started.','Watching 50, 58 and 61 Avenue.','All crossings look busy right now.',
+ 'You look east of the tracks, so I switched to going home.','You look west of the tracks, so I switched to going to work.','Coming up.','When you are parked, tap got through or got stopped.','Logged.','Thanks.',
+ 'All crossings are behind you.','No crossings ahead.','No call yet.','Okay, I will speak the calls again.','Okay, going quiet.','Say unmute or tap Ask to hear me again.',
+ 'You can ask: which avenue, is 58 clear, how long, repeat, or quiet.','Sorry, I did not catch that.','Try: which avenue, is 58 clear, how long, or repeat.','Hi, this is your Clearway voice.','50 Avenue is not on your way home.',
+ 'Expect a short wait.','Expect about a thirty second wait.','Expect about a one minute wait.','Expect a wait of over a minute.',
+ 'You get there in about thirty seconds.','You get there in about a minute.','You get there in about two minutes.','You get there in about three minutes.','You get there in about five minutes.','You get there in more than five minutes.'];
+ for(const x of IDS)f.push(x+' Avenue should be clear.','Train due at '+x+' Avenue.','Turn at '+x+' Avenue.','Cross at '+x+' Avenue.',x+' Avenue has the shortest wait.',x+' Avenue has a train as you arrive.','Keep going to '+x+' Avenue.',x+' Avenue looks clear.',x+' Avenue is clear.',x+' Avenue also looks clear.','Right now '+x+' looks best.',x+' Avenue is behind you.',x+' Avenue has a train due when you get there.','Best is '+x+' Avenue.');
+ return f;})();
+const splitS=t=>t.split(/(?<=[.?!])\s+/).map(s=>s.trim()).filter(Boolean);
+let ac=null,pack={},packOn=store.get('packOn',true);
+function unlockAudio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const b=ac.createBuffer(1,1,22050);const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0);}catch(e){}}
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('clearway-voice',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function idbPut(k,v){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('clips','readwrite');tx.objectStore('clips').put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}
+async function idbAll(){const d=await idb();return new Promise((res,rej)=>{const out={};const tx=d.transaction('clips');const cur=tx.objectStore('clips').openCursor();cur.onsuccess=()=>{const c=cur.result;if(c){out[c.key]=c.value;c.continue();}else res(out);};cur.onerror=()=>rej(cur.error);});}
+let raw={};
+async function loadPack(){try{raw=await idbAll();}catch(e){raw={};}packStatus();}
+async function decodeAll(){if(!ac)return;for(const k of Object.keys(raw)){if(!pack[k]){try{pack[k]=await ac.decodeAudioData(raw[k].slice(0));}catch(e){}}}}
+function packCount(){return PHRASES.filter(p=>raw[p]).length;}
+function packStatus(){const n=packCount();$('packLine').textContent='Natural voice pack: '+n+' of '+PHRASES.length+' phrases saved on this phone.'+(n===PHRASES.length?' Ready.':'');$('packChk').checked=packOn;}
+function playClips(list,after){let i=0;const next=()=>{if(i>=list.length){if(after)setTimeout(after,250);return;}const s=ac.createBufferSource();s.buffer=pack[list[i++]];s.connect(ac.destination);s.onended=()=>setTimeout(next,120);s.start(0);};next();}
+let curSrc=null;
+function say(t,after){
+  const parts=splitS(t);
+  if(packOn&&ac&&parts.length&&parts.every(p=>raw[p])){
+    try{speechSynthesis.cancel();}catch(e){}
+    decodeAll().then(()=>{if(parts.every(p=>pack[p]))playClips(parts,after);else ttsSay(t,after);});return;}
+  ttsSay(t,after);
+}
+async function genPack(){
+  const key=$('elKey').value.trim(),vid=$('elVoice').value;if(!key||!vid){$('genLine').textContent='Enter your key and pick a voice first.';return;}
+  unlockAudio();let done=0,fail=0;$('genBtn').disabled=true;
+  for(const ph of PHRASES){
+    if(raw[ph]&&!$('regenChk').checked){done++;continue;}
+    $('genLine').textContent='Creating '+(done+1)+' of '+PHRASES.length+'…';
+    try{const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(vid),{method:'POST',headers:{'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify({text:ph,model_id:'eleven_multilingual_v2'})});
+      if(!r.ok){fail++;const m=await r.text();$('genLine').textContent='ElevenLabs said '+r.status+': '+m.slice(0,140);if(r.status===401||r.status===402||r.status===403)break;continue;}
+      const ab=await r.arrayBuffer();await idbPut(ph,ab);raw[ph]=ab;delete pack[ph];done++;}
+    catch(e){fail++;$('genLine').textContent='Could not reach ElevenLabs from this page. Use the import option below instead.';break;}
+  }
+  $('genBtn').disabled=false;packStatus();await decodeAll();
+  if(packCount()===PHRASES.length){$('genLine').textContent='Done. Your natural voice is ready.';say('Hi, this is your Clearway voice. Turn at 61 Avenue. It should be clear.');}
+}
+async function loadElVoices(){const key=$('elKey').value.trim();if(!key){$('genLine').textContent='Paste your ElevenLabs API key first.';return;}
+  $('genLine').textContent='Loading your voices…';
+  try{const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':key}});if(!r.ok){$('genLine').textContent='ElevenLabs said '+r.status+'. Check the key.';return;}
+    const j=await r.json();const vs=(j.voices||[]);$('elVoice').innerHTML=vs.map(v=>'<option value="'+String(v.voice_id).replace(/"/g,'')+'">'+String(v.name).replace(/</g,'&lt;')+(v.labels&&v.labels.accent?' · '+String(v.labels.accent).replace(/</g,''):'')+'</option>').join('');
+    $('genLine').textContent=vs.length+' voices found. Pick one, then create the pack.';}
+  catch(e){$('genLine').textContent='Could not reach ElevenLabs from this page. Use the import option below instead.';}}
+async function importFiles(files){let n=0;for(const f of files){const m=f.name.match(/^(\d+)/);if(!m)continue;const ph=PHRASES[parseInt(m[1],10)-1];if(!ph)continue;const ab=await f.arrayBuffer();await idbPut(ph,ab);raw[ph]=ab;delete pack[ph];n++;}
+  packStatus();unlockAudio();await decodeAll();$('genLine').textContent='Imported '+n+' files.';}
+function ttsSay(t,after){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=voices.find(v=>v.voiceURI===voiceId);if(v){u.voice=v;u.lang=v.lang;}u.rate=1;u.onend=()=>{if(after)setTimeout(after,250);};speechSynthesis.speak(u);}catch(e){}}
+function callSay(t){if(muted)return;if(testLoop&&!loopSpeak)return;say(t,()=>{if(listenOn&&timer&&!testLoop)listen(5500);});}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+function listen(ms){
+  if(!SR){$('heard').textContent='Voice questions are not supported in this browser. Try Safari.';return;}
+  try{if(rec)rec.abort();}catch(e){}
+  rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.maxAlternatives=3;rec.continuous=false;
+  $('heard').textContent='Listening…';$('askBtn').textContent='Listening…';
+  let got=false;
+  rec.onresult=e=>{got=true;const alts=[];for(const r of e.results)for(let i=0;i<r.length;i++)alts.push(r[i].transcript);answer(alts.join(' | '));};
+  rec.onerror=e=>{$('heard').textContent=e.error==='not-allowed'?'Microphone blocked. Allow it for this site in Settings.':(e.error==='no-speech'?'':'Did not catch that.');};
+  rec.onend=()=>{$('askBtn').textContent='Ask a question';if(!got&&$('heard').textContent==='Listening…')$('heard').textContent='';};
+  try{rec.start();setTimeout(()=>{try{rec.stop();}catch(e){}},ms||6000);}catch(e){$('heard').textContent='Could not start the microphone.';}
+}
+function stateNow(){
+  if(timer&&lastState&&now().sec-lastState.t<15)return lastState;
+  const st=statusAll(timer&&t0!=null?plannedArr(t0):plannedArr(now().sec));return {st,best:pick(st),t:now().sec};
+}
+function waitP(w){return w<20?'Expect a short wait.':w<45?'Expect about a thirty second wait.':w<75?'Expect about a one minute wait.':'Expect a wait of over a minute.';}
+function etaP(s){return s<45?'You get there in about thirty seconds.':s<90?'You get there in about a minute.':s<150?'You get there in about two minutes.':s<210?'You get there in about three minutes.':s<420?'You get there in about five minutes.':'You get there in more than five minutes.';}
+function lineFor(s,t){if(s.arr==null)return (mode==='home'&&s.c.id==='50')?'50 Avenue is not on your way home.':s.c.id+' Avenue is behind you.';const secs=Math.max(0,Math.round(s.arr-t));
+  return s.ok?s.c.id+' Avenue looks clear. '+etaP(secs):s.c.id+' Avenue has a train due when you get there. '+etaP(secs)+' '+waitP(s.b.wait);}
+function answer(raw){
+  const q=raw.toLowerCase();$('heard').textContent='Heard: "'+raw.split(' | ')[0]+'"';
+  const S=stateNow();const find=id=>S.st.find(s=>s.c.id===id);
+  let a;
+  if(/\b(repeat|again|say that|what did you say)\b/.test(q))a=lastCall||'No call yet.';
+  else if(/\b(unmute|talk again|speak again|resume)\b/.test(q)){muted=false;a='Okay, I will speak the calls again.';}
+  else if(/\b(quiet|stop talking|mute|silence|shut up)\b/.test(q)){a='Okay, going quiet. Say unmute or tap Ask to hear me again.';say(a);muted=true;return;}
+  else if(/\b(help|what can (i|you))\b/.test(q))a='You can ask: which avenue, is 58 clear, how long, repeat, or quiet.';
+  else if(/(fifty[- ]?eight|\b58\b)/.test(q))a=lineFor(find('58'),S.t);
+  else if(/(sixty[- ]?one|\b61\b)/.test(q))a=lineFor(find('61'),S.t);
+  else if(/(fifty|\b50\b)/.test(q))a=lineFor(find('50'),S.t);
+  else if(/\b(which|best|where|what should|turn|cross|clear|option)\b/.test(q)){const b=S.best;a=!b?'All crossings are behind you.':(b.ok?'Best is '+b.c.id+' Avenue. It should be clear.':'All crossings are busy. '+b.c.id+' Avenue has the shortest wait. '+waitP(b.b.wait));}
+  else if(/\b(how long|when|time|eta|arrive|far)\b/.test(q)){const b=S.best;a=b?lineFor(b,S.t):'No crossings ahead.';}
+  else a='Sorry, I did not catch that. Try: which avenue, is 58 clear, how long, or repeat.';
+  say(a);
+}
+const M_LAT=111320,M_LON=111320*Math.cos(51*Math.PI/180);
+let live=null,liveBusy=false,liveTimer=null,watch=null,timer=null,wake=null,t0=null,gps=false,last=null,said={},lastOk={},onAve=null,crossed=null,asked=false,predicted={},lastCall='',fallbackSpoke=false;
+function geom(p){return X.map(c=>{const dy=(p.lat-c.lat)*M_LAT,dx=Math.abs(p.lon-c.lon)*M_LON;return {c,dy,dx,road:mode==='home'?Math.hypot(dx,dy)*1.25:Math.max(dy,0)+dx};});}
+async function refreshLive(){
+  if(SIM.on||liveBusy||!last||t0==null||now().sec-t0>MAX_LIVE)return;liveBusy=true;
+  const p=last;const d=await matrix(p);liveBusy=false;
+  if(d){const g=geom(p);const road={};g.forEach(x=>road[x.c.id]=x.road);live={d,at:now().sec,road};}
+}
+function onPos(pos){
+  const firstFix=!gps;gps=true;const p={lat:pos.coords.latitude,lon:pos.coords.longitude};
+  if(firstFix&&autoMode){const east=p.lon>X[2].lon+0.0012;const m=east?'home':'work';if(m!==mode){setMode(m,false);say(m==='home'?'You look east of the tracks, so I switched to going home.':'You look west of the tracks, so I switched to going to work.');}}const sp=pos.coords.speed;const v=Math.max(sp||0,8);const t=now().sec;
+  const G=geom(p);const prev=last?geom(last):null;const lastP=last;last=p;
+  const dtFix=lastFixT!=null?Math.min(10,Math.max(0,t-lastFixT)):0;lastFixT=t;const estSp=lastP&&dtFix>0?Math.hypot((p.lat-lastP.lat)*M_LAT,(p.lon-lastP.lon)*M_LON)/dtFix:null;const spNow=(sp!=null&&sp>=0)?sp:estSp;
+  const wasAve=onAve;if(!onAve){G.forEach((g,i)=>{if(prev&&Math.abs(g.dy)<70&&g.dx<500&&g.dx<prev[i].dx-3)onAve=g.c.id;});}
+  const fresh=live&&(t-live.at)<60;
+  const arr={};G.forEach(g=>{const passed=crossed?true:(onAve?g.c.id!==onAve:(mode==='work'&&g.dy<-60));let eta=g.road/v+8;
+    if(fresh&&live.d[g.c.id]!=null&&live.road[g.c.id]>30){eta=live.d[g.c.id]*Math.min(1.5,g.road/live.road[g.c.id]);}
+    arr[g.c.id]=passed?null:t+eta;});
+  if(mode==='home'&&!testLoop){near50=onAve==='50'||p.lat>51.005;if(!near50)arr['50']=null;}
+  const st=statusAll(arr);const best=pick(st);lastState={st,best,t};
+  if(testLoop&&onAve&&!wasAve){const s0=st.find(x=>x.c.id===onAve);if(s0&&s0.arr!=null)commitPred={id:onAve,ok:s0.ok,wait:s0.b?s0.b.wait:0,at:t};}
+  if(testLoop&&onAve){const g0=G.find(g=>g.c.id===onAve);const d0=Math.hypot(g0.dx,g0.dy);aveMin=Math.min(aveMin,d0);if(d0<120&&d0<=aveMin+10&&(spNow!=null&&spNow<1.5))stopSec+=dtFix;}
+  const near=G.filter(g=>arr[g.c.id]!=null).sort((a,b)=>a.road-b.road)[0];
+  const dist={};G.forEach(g=>{if(arr[g.c.id]!=null)dist[g.c.id]=Math.round(g.road)+' m';});
+  $('driveRows').innerHTML=rowsHTML(st,best,dist);
+  $('gpsLine').textContent='GPS'+(fresh?' + live traffic':(mbOk===false?' · '+mbErr:''))+(sp?' · '+Math.round(sp*3.6)+' km/h':'')+(onAve?' · on '+onAve+' Ave':'');
+  if(near&&near.road<CALL&&near.road>120&&!crossed){
+    const s=st.find(x=>x.c.id===near.c.id);const key=near.c.id;
+    if(!said[key]||lastOk[key]!==s.ok){said[key]=true;lastOk[key]=s.ok;predicted[key]=s.ok?'clear':'train';
+      let txt;
+      if(onAve===key)txt=s.ok?key+' Avenue should be clear.':'Train due at '+key+' Avenue. '+waitP(s.b.wait);
+      else if(best&&best.c.id===key)txt=s.ok?(mode==='work'?'Turn at ':'Cross at ')+key+' Avenue. It should be clear.':'All crossings are busy. '+key+' Avenue has the shortest wait. '+waitP(s.b.wait);
+      else if(!s.ok)txt=key+' Avenue has a train as you arrive.'+(best&&best.ok?(mode==='work'?' Keep going to '+best.c.id+' Avenue.':' '+best.c.id+' Avenue looks clear.'):'');
+      else txt=key+' Avenue is clear.'+(best&&best.c.id!==key&&best.ok?' '+best.c.id+' Avenue also looks clear.':'');
+      lastCall=txt;callSay(txt);$('callHead').textContent=key+' Ave · '+(s.ok?'clear':'train');$('callSub').textContent=txt;$('callBox').className=s.ok?'go':'stop';}
+  }
+  if(onAve){const g=G.find(g=>g.c.id===onAve);const d=Math.hypot(g.dx,g.dy);if(!crossed&&d<60)crossed={id:onAve,at:t};if(crossed&&d>220&&testLoop){logLap();}else if(crossed&&d>220&&!asked){asked=true;$('callHead').textContent='How did '+crossed.id+' Ave go?';$('callSub').textContent='Once parked, tap below to log it.';$('callBox').className='';say('When you are parked, tap got through or got stopped.');}}
+}
+function tick(){
+  if(gps||testLoop)return;const t=now().sec;const arr=plannedArr(t0);const left=Math.round(Math.min(...Object.values(arr))-t);
+  $('gpsLine').textContent='No GPS: timing from Start · tracks in '+(left>0?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'now');
+  $('driveRows').innerHTML=rowsHTML(statusAll(arr),pick(statusAll(arr)));
+  if(!fallbackSpoke&&left<=120){fallbackSpoke=true;const st=statusAll(arr);const b=pick(st);predicted[b.c.id]=b.ok?'clear':'train';lastCall=b.ok?'Coming up. '+(mode==='work'?'Turn at ':'Cross at ')+b.c.id+' Avenue. It should be clear.':'All crossings are busy. '+b.c.id+' Avenue has the shortest wait.';callSay(lastCall);$('callHead').textContent=b.c.id+' Ave · '+(b.ok?'clear':'train');$('callSub').textContent=lastCall;$('callBox').className=b.ok?'go':'stop';}
+}
+function csv(rows,cols){return cols.join(',')+'\n'+rows.map(r=>cols.map(c=>{const v=r[c]==null?'':String(r[c]);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',')).join('\n');}
+function rel(x){return x==null?'':(x>=0?x+' s before':(-x)+' s after');}
+function rel2(x){return x==null?'':(x>=0?x+' s after':(-x)+' s before');}
+function med(a){if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length%2?s[m]:Math.round((s[m-1]+s[m])/2);}
+function logLap(){
+  const id=crossed.id,st=Math.round(stopSec),outcome=st>=3?'stopped':'through';
+  const pc=commitPred&&commitPred.id===id?commitPred:null;const pred=pc?(pc.ok?'clear':'train'):'none';
+  const match=pred==='none'?'':((pred==='clear'&&outcome==='through')||(pred==='train'&&outcome==='stopped'))?'yes':'no';
+  const l=store.get('laps',[]);lapN=l.filter(r=>r.date===today()).length+1;
+  const rec={lap:lapN,date:today(),crossing:id,mode,reachedAt:fmt(crossed.at,1),predicted:pred,predictedWait:pc&&!pc.ok?pc.wait:'',leadSec:pc?Math.round(crossed.at-pc.at):'',called:predicted[id]||'none',stoppedSec:st,outcome,match,traffic:!!live,gps};
+  l.unshift(rec);store.set('laps',l.slice(0,1000));
+  const today_=l.filter(r=>r.date===today());const scored=today_.filter(r=>r.match);const ok=scored.filter(r=>r.match==='yes').length;
+  $('loopLine').textContent='Test loop: '+today_.length+' passes today · '+ok+' of '+scored.length+' predictions right';
+  $('loopLast').textContent='Last: '+id+' Ave at '+rec.reachedAt+' · predicted '+pred+' · '+outcome+(st?' ('+st+' s)':'');
+  said={};lastOk={};onAve=null;crossed=null;asked=false;predicted={};stopSec=0;commitPred=null;aveMin=1e9;
+}
+function today(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Edmonton'});}
+let gateX='61',openDown=null,gateTimer=null;
+function gateSession(){return store.get('gates',[]).filter(g=>g.date===today()&&g.crossing===gateX);}
+function gateMatch(g){const tr=T[g.crossing].filter(([d,s])=>s>=g.down-90&&s<=g.up+90);if(!tr.length)return {n:0};return {n:tr.length,dirs:tr.map(x=>x[0]).join('+'),pre:tr[0][1]-g.down,post:g.up-tr.at(-1)[1],first:tr[0][1]};}
+function renderGate(){
+  ['50','58','61'].forEach(x=>$('gx'+x).className='ghost'+(x===gateX?' on':''));
+  const n=now().sec;const nx=T[gateX].filter(([d,s])=>s>n-60).slice(0,4);
+  $('gNext').innerHTML=nx.map(([d,s])=>'<div>'+(d==='N'?'Northbound':'Southbound')+' · '+fmt(s,1)+' · '+(s-n>=0?'in '+Math.floor((s-n)/60)+':'+String((s-n)%60).padStart(2,'0'):Math.abs(s-n)+' s ago')+'</div>').join('')||'<div>No trains scheduled soon.</div>';
+  if(openDown){$('gStateBig').textContent='Gate down';$('gStateBig').className='big no';$('gStateSub').textContent='Since '+fmt(openDown.down,1)+' · '+(n-openDown.down)+' s';}
+  else{$('gStateBig').textContent='Gate up';$('gStateBig').className='big ok';$('gStateSub').textContent='Tap Gate down when it starts to close';}
+  const ses=gateSession();const m=ses.map(gateMatch);const withT=m.filter(x=>x.n);
+  $('gSum').textContent=ses.length?ses.length+' closings at '+gateX+' Ave today · '+withT.length+' matched to a scheduled train'+(withT.length?' · median: down '+rel(med(withT.map(x=>x.pre)))+' the train, up '+rel2(med(withT.map(x=>x.post)))+' it':'')+' · median closed '+med(ses.map(g=>g.up-g.down))+' s':'No closings logged yet.';
+  $('gLog').innerHTML=ses.slice(0,8).map((g,i)=>{const x=m.at(i);return '<li>'+fmt(g.down,1)+' to '+fmt(g.up,1)+' ('+(g.up-g.down)+' s)'+(g.dir?' · '+g.dir:'')+(x.n?' · '+x.n+' scheduled '+x.dirs:' · no scheduled train: freight?')+'</li>';}).join('');
+}
+async function gateStart(){unlockAudio();$('plan').style.display='none';$('gate').style.display='block';try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}renderGate();gateTimer=setInterval(renderGate,1000);}
+function gateEnd(){if(gateTimer)clearInterval(gateTimer);gateTimer=null;try{wake&&wake.release()}catch(e){}$('gate').style.display='none';$('plan').style.display='block';testSummary();}
+function gateDown(){if(openDown)return;openDown={date:today(),crossing:gateX,down:now().sec};renderGate();}
+function gateUp(){if(!openDown)return;const g=Object.assign({},openDown,{up:now().sec,dir:''});openDown=null;const l=store.get('gates',[]);l.unshift(g);store.set('gates',l.slice(0,2000));renderGate();}
+function gateTag(d){const l=store.get('gates',[]);if(l.length&&l[0].date===today()){l[0].dir=d;store.set('gates',l);renderGate();}}
+function gateUndo(){if(openDown){openDown=null;renderGate();return;}const l=store.get('gates',[]);if(l.length){l.shift();store.set('gates',l);}renderGate();}
+function testSummary(){const g=store.get('gates',[]),l=store.get('laps',[]);const m=g.map(gateMatch).filter(x=>x.n);const sc=l.filter(r=>r.match);const ok=sc.filter(r=>r.match==='yes').length;
+  $('testSummary').textContent=(g.length?'Gate watch: '+g.length+' closings, '+m.length+' matched to trains'+(m.length?', median: down '+rel(med(m.map(x=>x.pre)))+' the train, up '+rel2(med(m.map(x=>x.post)))+' it':'')+'. ':'')+(l.length?'Test loop: '+l.length+' passes, '+ok+' of '+sc.length+' predictions right.':'')||'No test data yet.';}
+function gateCSV(){return csv(store.get('gates',[]).map(g=>{const x=gateMatch(g);return {date:g.date,crossing:g.crossing,down:fmt(g.down,1),up:fmt(g.up,1),closed_s:g.up-g.down,tag:g.dir,scheduled_trains:x.n||0,directions:x.dirs||'',down_before_train_s:x.n?x.pre:'',up_after_train_s:x.n?x.post:''};}),['date','crossing','down','up','closed_s','tag','scheduled_trains','directions','down_before_train_s','up_after_train_s']);}
+function lapCSV(){return csv(store.get('laps',[]),['date','lap','crossing','mode','reachedAt','predicted','predictedWait','leadSec','called','stoppedSec','outcome','match','traffic','gps']);}
+async function startLoop(){testLoop=true;near50=true;lapN=0;stopSec=0;commitPred=null;lastFixT=null;$('loopCard').style.display='block';$('loopLine').textContent='Test loop: waiting for the first pass';$('loopLast').textContent='';await start(true);}
+async function start(isLoop){
+  unlockAudio();decodeAll();
+  t0=now().sec;gps=false;last=null;said={};lastOk={};onAve=null;crossed=null;asked=false;predicted={};fallbackSpoke=false;
+  const st=statusAll(plannedArr(t0));const b=pick(st);
+  if(!isLoop)say((mode==='home'?'Heading home. Watching 58 and 61 Avenue. ':'Drive started. Watching 50, 58 and 61 Avenue. ')+(b&&b.ok?'Right now '+b.c.id+' looks best.':'All crossings look busy right now.'));
+  $('plan').style.display='none';$('drive').style.display='block';
+  try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
+  timer=setInterval(tick,1000);tick();
+  live=null;liveTimer=setInterval(refreshLive,20000);setTimeout(refreshLive,3000);
+  try{if(!(SIM&&SIM.on)&&'geolocation' in navigator)watch=navigator.geolocation.watchPosition(onPos,()=>{gps=false;},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});}catch(e){}
+}
+function end(){if(SIM&&SIM.on)simStop();const wasLoop=testLoop;testLoop=false;$('loopCard').style.display='none';if(wasLoop){setTimeout(testSummary,0);}try{if(watch!==null)navigator.geolocation.clearWatch(watch);}catch(e){}watch=null;if(timer)clearInterval(timer);timer=null;if(liveTimer)clearInterval(liveTimer);liveTimer=null;try{wake&&wake.release()}catch(e){}$('drive').style.display='none';$('plan').style.display='block';render();}
+function logIt(outcome){const n=now();const used=crossed?crossed.id:(onAve||'');const l=store.get('log',[]);l.unshift({mode,date:new Date().toLocaleDateString('en-CA',{timeZone:'America/Edmonton'}),loggedAt:fmt(n.sec,1),leftAt:t0!=null?fmt(t0,1):'',crossing:used||'unknown',reachedCrossingAt:crossed?fmt(crossed.at,1):'',minutesToCrossing:crossed&&t0!=null?Math.round((crossed.at-t0)/6)/10:null,predicted:used&&predicted[used]?predicted[used]:'none',traffic:!!live,outcome,gps,driveMin:drv});store.set('log',l.slice(0,300));renderLog();say('Logged. Thanks.');}
+function renderLog(){const l=store.get('log',[]);$('log').innerHTML=l.slice(0,10).map(x=>'<li>'+(x.mode==='home'?'Home · ':'Work · ')+x.date+' · left '+(x.leftAt||'?')+' · '+(x.crossing||'?')+' Ave'+(x.reachedCrossingAt?' at '+x.reachedCrossingAt:'')+' · predicted '+x.predicted+' · '+x.outcome+'</li>').join('')||'<li>No trips yet</li>';}
+$('mWork').onclick=()=>{testView=false;setMode('work',true);};$('mHome').onclick=()=>{testView=false;setMode('home',true);};$('mTest').onclick=()=>{testView=true;setMode('home',true);testSummary();};
+$('gateStart').onclick=gateStart;$('gEnd').onclick=gateEnd;$('gDown').onclick=gateDown;$('gUp').onclick=gateUp;$('gUndo').onclick=gateUndo;
+$('gN').onclick=()=>gateTag('northbound');$('gS').onclick=()=>gateTag('southbound');$('gB').onclick=()=>gateTag('both');$('gF').onclick=()=>gateTag('freight');
+['50','58','61'].forEach(x=>{$('gx'+x).onclick=()=>{if(!openDown){gateX=x;renderGate();}};});
+loopSpeak=store.get('loopSpeak',true);$('loopSpeakChk').checked=loopSpeak;$('loopSpeakChk').onchange=e=>{loopSpeak=e.target.checked;store.set('loopSpeak',loopSpeak);};
+$('loopStart').onclick=startLoop;
+$('copyGates').onclick=()=>{try{navigator.clipboard.writeText(gateCSV());$('copyGates').textContent='Copied gate data';}catch(e){}};
+$('copyLaps').onclick=()=>{try{navigator.clipboard.writeText(lapCSV());$('copyLaps').textContent='Copied loop data';}catch(e){}};
+let clearArm=false;$('clearTests').onclick=()=>{if(!clearArm){clearArm=true;$('clearTests').textContent='Tap again to delete all test data';return;}store.set('gates',[]);store.set('laps',[]);clearArm=false;$('clearTests').textContent='Clear test data';testSummary();};
+$('voiceSel').onchange=e=>{voiceId=e.target.value;store.set('voice',voiceId);};
+$('testVoice').onclick=()=>{loadVoices();unlockAudio();say('Hi, this is your Clearway voice. Turn at 61 Avenue. It should be clear.');};
+$('listenChk').checked=listenOn;$('listenChk').onchange=e=>{listenOn=e.target.checked;store.set('listen',listenOn);};
+$('packChk').onchange=e=>{packOn=e.target.checked;store.set('packOn',packOn);};
+$('elLoad').onclick=loadElVoices;$('genBtn').onclick=genPack;
+$('importIn').onchange=e=>importFiles([...e.target.files]);
+$('copyPhrases').onclick=()=>{const t=PHRASES.map((p,i)=>String(i+1).padStart(2,'0')+'  '+p).join('\n');try{navigator.clipboard.writeText(t);$('copyPhrases').textContent='Copied '+PHRASES.length+' phrases';}catch(e){}};
+loadPack();
+$('askBtn').onclick=()=>{unlockAudio();try{speechSynthesis.cancel();}catch(e){}listen(6000);};
+loadVoices();
+$('trafficBtn').onclick=()=>{$('trafficLine').textContent='Getting your location…';try{navigator.geolocation.getCurrentPosition(async pos=>{$('trafficLine').textContent='Asking for live traffic…';const d=await matrix({lat:pos.coords.latitude,lon:pos.coords.longitude});if(d){home={d,at:now().sec};$('trafficLine').textContent='Live traffic from here at '+fmt(home.at)+': 50 Ave '+Math.round(d['50']/60)+' min · 58 Ave '+Math.round(d['58']/60)+' min · 61 Ave '+Math.round(d['61']/60)+' min. Good for 15 min.';render();}else $('trafficLine').textContent=mbErr+'. Using your minutes estimate.';},e=>{$('trafficLine').textContent='Location blocked. Using your minutes estimate.';},{enableHighAccuracy:true,timeout:15000});}catch(e){$('trafficLine').textContent='No location on this device.';}};
+$('mbIn').value=store.get('mbToken','')?'saved':'';$('mbSave').onclick=()=>{const v=$('mbIn').value.trim();if(v.startsWith('pk.')){store.set('mbToken',v);$('mbIn').value='saved';$('trafficLine').textContent='Token saved. Tap the button above to check live traffic.';}else{$('trafficLine').textContent='That does not look like a public Mapbox token (it should start with pk.).';}};
+$('startBtn').onclick=()=>start(false);$('endBtn').onclick=end;
+$('repeatBtn').onclick=()=>{if(lastCall)say(lastCall);};
+$('thruBtn').onclick=()=>logIt('got through');$('stopBtn').onclick=()=>logIt('got stopped');$('freightBtn').onclick=()=>logIt('freight');
+$('copyBtn').onclick=()=>{const t=JSON.stringify(store.get('log',[]),null,1);try{navigator.clipboard.writeText(t);$('copyBtn').textContent='Copied';}catch(e){}};
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&timer){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+/* ================= SIMULATOR ================= */
+const TRIPS=[["N",15159,15094,15062],["N",15459,15394,15362],["N",15999,15934,15902],["N",16599,16534,16502],["N",16959,16894,16862],["N",17199,17134,17102],["N",17559,17494,17462],["N",17799,17734,17702],["N",18099,18034,18002],["N",18459,18394,18362],["N",18699,18634,18602],["S",18681,18746,18778],["N",18939,18874,18842],["N",19239,19174,19142],["S",19161,19226,19258],["N",19539,19474,19442],["N",20139,20074,20042],["S",20181,20246,20278],["S",20481,20546,20578],["N",20799,20734,20702],["S",21081,21146,21178],["N",21339,21274,21242],["N",21579,21514,21482],["S",21707,21794,21837],["N",21999,21934,21902],["S",22007,22094,22137],["N",22299,22234,22202],["S",22367,22454,22497],["N",22599,22534,22502],["S",22667,22754,22797],["N",22899,22834,22802],["S",22907,22994,23037],["N",23199,23134,23102],["S",23207,23294,23337],["N",23499,23434,23402],["S",23507,23594,23637],["N",23799,23734,23702],["S",23807,23894,23937],["N",24099,24034,24002],["S",24107,24194,24237],["N",24399,24334,24302],["S",24407,24494,24537],["N",24699,24634,24602],["S",24707,24794,24837],["N",24999,24934,24902],["S",25007,25094,25137],["N",25299,25234,25202],["S",25307,25394,25437],["N",25599,25534,25502],["S",25607,25694,25737],["N",25899,25834,25802],["S",25907,25994,26037],["N",26199,26134,26102],["S",26207,26294,26337],["N",26499,26434,26402],["S",26507,26594,26637],["N",26799,26734,26702],["S",26807,26894,26937],["N",27099,27034,27002],["S",27107,27194,27237],["N",27399,27334,27302],["S",27407,27494,27537],["N",27699,27634,27602],["S",27707,27794,27837],["N",27999,27934,27902],["S",28007,28094,28137],["N",28299,28234,28202],["S",28247,28334,28377],["N",28599,28534,28502],["S",28607,28694,28737],["N",28899,28834,28802],["S",28907,28994,29037],["N",29199,29134,29102],["S",29207,29294,29337],["N",29499,29434,29402],["S",29507,29594,29637],["N",29799,29734,29702],["S",29807,29894,29937],["N",30099,30034,30002],["S",30107,30194,30237],["N",30399,30334,30302],["S",30407,30494,30537],["N",30699,30634,30602],["S",30707,30794,30837],["N",30999,30934,30902],["S",31007,31094,31137],["N",31299,31234,31202],["S",31307,31394,31437],["N",31599,31534,31502],["S",31607,31694,31737],["N",31899,31834,31802],["S",31907,31994,32037],["S",32207,32294,32337],["N",32499,32434,32402],["S",32507,32594,32637],["S",32807,32894,32937],["N",33099,33034,33002],["S",33167,33254,33297],["N",33399,33334,33302],["S",33467,33554,33597],["S",33767,33854,33897],["N",33999,33934,33902],["S",34067,34154,34197],["S",34367,34454,34497],["N",34599,34534,34502],["S",34667,34754,34797],["N",34899,34834,34802],["S",34967,35054,35097],["N",35199,35134,35102],["S",35267,35354,35397],["N",35559,35494,35462],["S",35567,35654,35697],["N",35799,35734,35702],["S",35807,35894,35937],["N",36159,36094,36062],["S",36107,36194,36237],["N",36399,36334,36302],["S",36407,36494,36537],["N",36759,36694,36662],["S",36767,36854,36897],["N",36999,36934,36902],["S",37067,37154,37197],["S",37367,37454,37497],["N",37599,37534,37502],["S",37967,38054,38097],["N",38199,38134,38102],["N",38679,38614,38582],["S",38567,38654,38697],["S",39167,39254,39297],["N",39399,39334,39302],["S",39767,39854,39897],["N",39999,39934,39902],["S",40367,40454,40497],["N",40599,40534,40502],["S",40967,41054,41097],["N",41199,41134,41102],["S",41567,41654,41697],["N",41799,41734,41702],["S",42167,42254,42297],["N",42399,42334,42302],["S",42767,42854,42897],["N",42999,42934,42902],["S",43367,43454,43497],["N",43599,43534,43502],["S",43967,44054,44097],["N",44199,44134,44102],["S",44327,44414,44457],["N",44799,44734,44702],["S",45167,45254,45297],["N",45399,45334,45302],["S",45767,45854,45897],["N",45999,45934,45902],["S",46367,46454,46497],["N",46599,46534,46502],["N",47079,47014,46982],["S",46967,47054,47097],["S",47567,47654,47697],["N",47799,47734,47702],["S",48167,48254,48297],["N",48399,48334,48302],["S",48767,48854,48897],["N",48999,48934,48902],["S",49367,49454,49497],["N",49599,49534,49502],["N",49899,49834,49802],["S",49967,50054,50097],["N",50199,50134,50102],["S",50567,50654,50697],["N",50799,50734,50702],["N",51099,51034,51002],["S",51167,51254,51297],["N",51399,51334,51302],["N",51939,51874,51842],["S",51767,51854,51897],["N",52179,52114,52082],["S",52367,52454,52497],["N",52599,52534,52502],["S",52847,52934,52977],["N",53199,53134,53102],["N",53739,53674,53642],["S",53567,53654,53697],["N",53979,53914,53882],["S",54047,54134,54177],["N",54399,54334,54302],["N",54699,54634,54602],["S",54707,54794,54837],["N",54999,54934,54902],["N",55239,55174,55142],["S",55307,55394,55437],["N",55539,55474,55442],["S",55607,55694,55737],["N",55899,55834,55802],["S",55907,55994,56037],["N",56199,56134,56102],["S",56207,56294,56337],["N",56499,56434,56402],["S",56507,56594,56637],["N",56799,56734,56702],["S",56807,56894,56937],["N",57099,57034,57002],["S",57107,57194,57237],["N",57399,57334,57302],["S",57347,57434,57477],["N",57699,57634,57602],["S",57587,57674,57717],["S",57707,57794,57837],["N",57999,57934,57902],["S",58007,58094,58137],["N",58299,58234,58202],["S",58307,58394,58437],["N",58599,58534,58502],["S",58607,58694,58737],["N",58899,58834,58802],["S",58907,58994,59037],["N",59199,59134,59102],["S",59207,59294,59337],["N",59499,59434,59402],["S",59507,59594,59637],["N",59739,59674,59642],["N",59979,59914,59882],["S",59807,59894,59937],["N",60099,60034,60002],["S",60107,60194,60237],["N",60399,60334,60302],["S",60407,60494,60537],["N",60699,60634,60602],["S",60647,60734,60777],["N",60999,60934,60902],["S",61007,61094,61137],["N",61299,61234,61202],["S",61307,61394,61437],["N",61599,61534,61502],["S",61607,61694,61737],["N",61899,61834,61802],["S",61907,61994,62037],["N",62199,62134,62102],["S",62207,62294,62337],["N",62499,62434,62402],["S",62507,62594,62637],["N",62799,62734,62702],["S",62807,62894,62937],["N",63039,62974,62942],["S",63107,63194,63237],["N",63339,63274,63242],["S",63407,63494,63537],["N",63639,63574,63542],["S",63707,63794,63837],["N",63939,63874,63842],["S",63981,64046,64078],["N",64239,64174,64142],["S",64281,64346,64378],["N",64539,64474,64442],["S",64461,64526,64558],["N",64839,64774,64742],["S",64761,64826,64858],["N",65139,65074,65042],["S",65061,65126,65158],["N",65439,65374,65342],["S",65361,65426,65458],["S",65661,65726,65758],["S",65901,65966,65998],["N",66099,66034,66002],["S",66201,66266,66298],["N",66399,66334,66302],["S",66501,66566,66598],["S",66801,66866,66898],["N",66999,66934,66902],["S",67101,67166,67198],["S",67341,67406,67438],["N",67599,67534,67502],["S",67581,67646,67678],["N",68379,68314,68282],["S",68241,68306,68338],["S",68601,68666,68698],["N",68919,68854,68822],["S",69201,69266,69298],["N",69579,69514,69482],["S",69501,69566,69598],["S",69801,69866,69898],["N",69999,69934,69902],["S",70101,70166,70198],["S",70401,70466,70498],["N",70719,70654,70622],["N",71199,71134,71102],["S",71121,71186,71218],["S",71601,71666,71698],["N",71799,71734,71702],["S",72201,72266,72298],["N",72399,72334,72302],["N",72939,72874,72842],["S",72801,72866,72898],["S",73401,73466,73498],["N",73599,73534,73502],["S",74001,74066,74098],["N",74199,74134,74102],["S",74601,74666,74698],["N",74799,74734,74702],["S",75201,75266,75298],["N",75399,75334,75302],["S",75801,75866,75898],["N",75999,75934,75902],["S",76401,76466,76498],["N",76599,76534,76502],["S",77001,77066,77098],["N",77499,77434,77402],["S",77661,77726,77758],["N",78399,78334,78302],["S",78501,78566,78598],["S",78981,79046,79078],["N",79299,79234,79202],["S",79461,79526,79558],["S",79881,79946,79978],["N",80199,80134,80102],["S",80301,80366,80398],["N",81099,81034,81002],["S",81201,81266,81298],["N",81999,81934,81902],["S",82101,82166,82198],["N",82899,82834,82802],["S",83001,83066,83098],["N",83799,83734,83702],["S",83901,83966,83998],["N",84699,84634,84602],["S",84801,84866,84898],["N",85599,85534,85502],["S",85701,85766,85798],["N",86499,86434,86402],["S",86601,86666,86698],["N",87399,87334,87302],["S",87501,87566,87598],["N",88299,88234,88202],["S",88401,88466,88498],["N",89199,89134,89102],["S",89301,89366,89398],["S",90201,90266,90298],["S",91101,91166,91198],["S",92001,92066,92098],["S",92901,92966,92998]];
+const SLAT={'50':51.008718107685766,'58':51.001335244539284,'61':50.997701771188254};
+const SLON={'50':-114.06416461614306,'58':-114.06522523666436,'61':-114.06580348862182};
+const MAC=-114.0712,EST=-114.0590;
+const NODE={N:{lat:51.0200,lon:MAC},R1:{lat:51.0118,lon:MAC},M50:{lat:SLAT['50'],lon:MAC},M58:{lat:SLAT['58'],lon:MAC},M61:{lat:SLAT['61'],lon:MAC},Q:{lat:51.0040,lon:MAC},Q2:{lat:51.0068,lon:MAC},
+ E50:{lat:SLAT['50'],lon:EST},E58:{lat:SLAT['58'],lon:EST},E61:{lat:SLAT['61'],lon:EST},W:{lat:50.9995,lon:EST}};
+const XNODE={X50:'50',X58:'58',X61:'61'};
+const sdist=(a,b)=>Math.hypot((a.lat-b.lat)*M_LAT,(a.lon-b.lon)*M_LON);
+const W_PRE=35,W_POST=30;
+const SCEN={
+ am:{name:'Morning commute, follow the advice',start:'7:38',mode:'work',policy:'follow',from:'N'},
+ amhard:{name:'Morning: red light, then a late train',start:'7:23',mode:'work',policy:'follow',from:'N',
+   ev:[{type:'red',node:'R1',dur:55,note:'Red light on Macleod for 55 s'},{type:'late',x:'*',dist:320,note:'A train that should have passed is running late'},{type:'prompt',at:90,text:'Try asking: "which avenue?"'}]},
+ pm:{name:'Going home at 4 PM, follow the advice',start:'16:00',mode:'home',policy:'follow',from:'W'},
+ miss:{name:'Morning: miss the turn at 50, then U-turn',start:'7:41',mode:'work',policy:'miss',from:'N',
+   ev:[{type:'prompt',at:150,text:'You missed 50 Ave. Clearway thinks it is behind you. Listen for what it says next.'}]},
+ gauntlet:{name:'The Gauntlet: 6-lap rush-hour loop',start:'16:24',mode:'loop',policy:'loop',from:'Q',laps:6,
+   ev:[{type:'prompt',lap:1,x:'61',dist:480,text:'Ask: "is 61 clear?"'},
+       {type:'red',node:'M58',lap:2,dur:50,note:'Red light at Macleod and 58 for 50 s'},
+       {type:'late',x:'58',lap:2,dist:300,note:'Late southbound train at 58'},
+       {type:'freight',x:'58',lap:3,dist:520,lead:15,dur:170,note:'CPKC freight blocks 58 for almost 3 min'},
+       {type:'gpsdrop',x:'61',lap:4,dist:650,dur:30,note:'GPS drops out for 30 s on the approach to 61'},
+       {type:'early',x:'61',lap:5,dist:300,note:'A train runs early at 61'},
+       {type:'jitter',lap:5,m:30,note:'GPS jumps around by up to 30 m all lap'},
+       {type:'crawl',lap:6,kmh:14,note:'Heavy traffic: 14 km/h all lap'},
+       {type:'prompt',lap:6,x:'58',dist:480,text:'Ask: "how long?"'}]}};
+var SIM={on:false,run:false,t:0,wd:'Thu',speed:1,truth:true};
+let simTrips=[],simFreight=[],car=null,simLog=null,simRAF=null,simLastReal=0,simNextFix=0,simDrop=0,simJitter=0,simCrawl=0,simLap=0,simFired={},simDrawAt=0,simEndAt=null,simScen=null;
+function hm(s){const [h,m]=s.split(':').map(Number);return h*3600+m*60;}
+function simGate(x,t){for(const f of simFreight)if(f.x===x&&t>=f.a&&t<=f.b)return {freight:true};for(const r of simTrips){const s=r.t[x]+r.delay;if(t>=s-W_PRE&&t<=s+W_POST)return r;}return null;}
+function leg(a,b,kmh){const A=NODE[a],B=NODE[b];let x=null;if((a[0]==='M'&&b[0]==='E')||(a[0]==='E'&&b[0]==='M'))x=a.slice(1);return {a,b,A,B,len:sdist(A,B),kmh,x};}
+function legsFrom(node){
+  const s=simScen,p=s.policy;
+  if(p==='loop'){
+    if(node==='Q')return [leg('Q','M58',50)];
+    if(node==='M58'){if(simLap>=s.laps)return [];simLap++;return [leg('M58','E58',40),leg('E58','E61',40),leg('E61','M61',40),leg('M61','M58',50)];}
+    return [];}
+  if(s.mode==='work'){
+    if(node==='N')return [leg('N','R1',55),leg('R1','M50',55)];
+    if(p==='miss'){if(node==='M50'&&!car.missed){car.missed=true;return [leg('M50','Q2',55),{uturn:true},leg('Q2','M50',40)];}if(node==='M50')return [leg('M50','E50',40),leg('E50','W',40)];}
+    const order=['50','58','61'];const i=order.indexOf(node.slice(1));
+    if(i<0)return [];
+    const id=order[i];const b=lastState&&lastState.best;const turn=id==='61'||(b&&b.c.id===id&&p==='follow');
+    simLog.decisions.push({t:SIM.t,at:id+' Ave',choice:turn?'turn':'keep going',app:b?(b.c.id+' '+(b.ok?'clear':'train')):'no advice'});
+    if(turn)return [leg('M'+id,'E'+id,40),leg('E'+id,'W',40)];
+    return [leg('M'+id,'M'+order[i+1],55)];}
+  if(s.mode==='home'){
+    if(node==='W'){const b=lastState&&lastState.best;const id=b&&b.c.id==='58'?'58':'61';simLog.decisions.push({t:SIM.t,at:'leaving work',choice:'via '+id,app:b?(b.c.id+' '+(b.ok?'clear':'train')):'no advice'});return [leg('W','E'+id,40),leg('E'+id,'M'+id,40),leg('M'+id,'N',55)];}
+    return [];}
+  return [];}
+function simPos(){const L=car.leg;const f=Math.min(1,car.s/L.len);return {lat:L.A.lat+(L.B.lat-L.A.lat)*f,lon:L.A.lon+(L.B.lon-L.A.lon)*f};}
+function xAlong(L){const X={lat:SLAT[L.x],lon:SLON[L.x]};return sdist(L.A,X);}
+function nextLegOrEnd(){
+  while(car.queue.length&&car.queue[0].uturn){car.queue.shift();simLog.notes.push({t:SIM.t,text:'U-turn'});}
+  if(!car.queue.length){car.queue=legsFrom(car.leg?car.leg.b:simScen.from);while(car.queue.length&&car.queue[0].uturn){car.queue.shift();simLog.notes.push({t:SIM.t,text:'U-turn'});}}
+  if(!car.queue.length){car.done=true;return;}
+  car.leg=car.queue.shift();car.s=0;car.passed=false;car.snap=false;car.stopSec=0;car.redDone=false;
+  if(car.leg.x){car.approach={x:car.leg.x,start:SIM.t,calls:[]};}}
+function fire(ev){simFired[JSON.stringify(ev)]=true;}
+function fired(ev){return simFired[JSON.stringify(ev)];}
+function simEvents(pos){
+  for(const ev of (simScen.ev||[])){
+    if(fired(ev))continue;
+    if(ev.lap&&ev.lap!==simLap)continue;
+    if(ev.type==='prompt'&&ev.at!=null){if(SIM.t-simLog.t0>=ev.at){fire(ev);simBanner(ev.text);}continue;}
+    if(ev.type==='jitter'){fire(ev);simJitter=ev.m;simNote(ev.note);continue;}
+    if(ev.type==='crawl'){fire(ev);simCrawl=ev.kmh;simNote(ev.note);continue;}
+    if(ev.type==='red')continue;
+    const L=car.leg;if(!L||!L.x)continue;if(ev.x!=='*'&&ev.x!==L.x)continue;
+    const d=xAlong(L)-car.s;if(d<0||d>ev.dist)continue;
+    fire(ev);const eta=SIM.t+d/Math.max(car.v,6);
+    if(ev.type==='prompt')simBanner(ev.text);
+    else if(ev.type==='gpsdrop'){simDrop=SIM.t+ev.dur;simNote(ev.note);}
+    else if(ev.type==='freight'){simFreight.push({x:L.x,a:eta-ev.lead,b:eta-ev.lead+ev.dur});simNote(ev.note);}
+    else if(ev.type==='late'||ev.type==='early'){
+      const cand=simTrips.filter(r=>ev.type==='late'?(r.t[L.x]+r.delay<eta-50&&r.t[L.x]+r.delay>eta-260):(r.t[L.x]+r.delay>eta+60&&r.t[L.x]+r.delay<eta+300));
+      const r=ev.type==='late'?cand.at(-1):cand[0];
+      if(r){r.delay+=Math.round(eta+4-(r.t[L.x]+r.delay));r.tag=ev.type;simNote((ev.note||'')+' ('+(r.delay>0?'+':'')+r.delay+' s)');}
+      else{simFreight.push({x:L.x,a:eta-20,b:eta+40});simNote('No train to shift, so a short unscheduled closure instead');}}}}
+function simNote(text){if(text)simLog.notes.push({t:SIM.t,text});}
+function simBanner(text){simLog.prompts.push({t:SIM.t,text});$('simBanner').textContent=text;$('simBanner').style.display='block';try{if(ac){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=0.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+0.18);}}catch(e){}setTimeout(()=>{$('simBanner').style.display='none';},9000);}
+function simStep(dt){
+  if(car.holdUntil&&SIM.t<car.holdUntil){SIM.t+=dt;if(SIM.t>=simNextFix){simNextFix=SIM.t+1;const p=car.leg?simPos():NODE[simScen.from];try{onPos({coords:{latitude:p.lat,longitude:p.lon,speed:0}});}catch(e){}}return;}
+  if(car.done){if(simEndAt==null)simEndAt=SIM.t+5;if(SIM.t>=simEndAt)simFinish();SIM.t+=dt;return;}
+  SIM.t+=dt;const L=car.leg;
+  simEvents();
+  let target=(simCrawl||L.kmh)/3.6;const toEnd=L.len-car.s;
+  const nxt=car.queue[0];if(toEnd<40&&nxt&&!nxt.uturn&&(nxt.A.lat!==nxt.B.lat)!==(L.A.lat!==L.B.lat))target=Math.min(target,6);
+  if(car.queue[0]&&car.queue[0].uturn&&toEnd<40)target=Math.min(target,3);
+  let stopAt=null;
+  const red=(simScen.ev||[]).find(e=>e.type==='red'&&e.node===L.b&&(!e.lap||e.lap===simLap)&&!fired(e));
+  if(red){if(toEnd<=14&&car.v<0.3){if(car.redUntil==null){car.redUntil=SIM.t+red.dur;simNote(red.note);}if(SIM.t>=car.redUntil){fire(red);car.redUntil=null;}else stopAt=car.s;}else if(toEnd<80)stopAt=L.len-12;}
+  if(L.x&&!car.passed){const xd=xAlong(L);const line=xd-18;const ahead=line-car.s;
+    if(ahead>-2){const g=simGate(L.x,SIM.t+3);if(g&&ahead<70){stopAt=Math.min(stopAt??1e9,line);if(car.v<0.3)car.stopSec+=dt;if(!car.gateWhy)car.gateWhy=g.freight?'freight':(g.tag?g.tag+' train':'train');}}
+    if(!car.snap&&car.s>=Math.max(0,xd-300)){car.snap=true;const s=lastState&&lastState.st&&lastState.st.find(z=>z.c.id===L.x);car.approach.pred=s&&s.arr!=null?(s.ok?'clear':'train'):'none';}
+    if(car.s>=xd){car.passed=true;simPass(L.x);}}
+  if(stopAt!=null){const d=stopAt-car.s;const vmax=Math.sqrt(Math.max(0,2*3.5*Math.max(0,d-0.5)));target=Math.min(target,vmax);}
+  const a=target>car.v?2.2:-4.5;car.v=Math.max(0,a>0?Math.min(target,car.v+a*dt):Math.max(target,car.v+a*dt));
+  car.s+=car.v*dt;if(car.s>=L.len){car.s=L.len;nextLegOrEnd();}
+  if(SIM.t>=simNextFix){simNextFix=SIM.t+1;
+    if(SIM.t<simDrop){simLog.dropFixes++;}
+    else{const p=simPos();const j=simJitter?(Math.random()*2-1)*simJitter:0,k=simJitter?(Math.random()*2-1)*simJitter:0;
+      try{onPos({coords:{latitude:p.lat+j/M_LAT,longitude:p.lon+k/M_LON,speed:simJitter?null:car.v}});}catch(e){simLog.notes.push({t:SIM.t,text:'Engine error: '+e.message});}}}}
+function simPass(x){const ap=car.approach||{calls:[]};const stopped=car.stopSec>=2;
+  simLog.passes.push({x,t:SIM.t,lap:simScen.policy==='loop'?simLap:null,pred:ap.pred||'none',stopped,stopSec:Math.round(car.stopSec),why:stopped?car.gateWhy:'',calls:simLog.calls.filter(c=>c.x===x&&c.t>=ap.start-90&&c.t<=SIM.t)});
+  car.gateWhy=null;}
+function simFrame(ts){
+  if(!SIM.on){simRAF=null;return;}
+  const real=simLastReal?Math.min(0.1,(ts-simLastReal)/1000):0;simLastReal=ts;
+  if(SIM.run){let dt=real*SIM.speed;while(dt>0){const h=Math.min(0.2,dt);simStep(h);dt-=h;if(!SIM.on)break;}}
+  if(ts-simDrawAt>90){simDrawAt=ts;simDraw();}
+  simRAF=requestAnimationFrame(simFrame);}
+function trainLat(r,t){const pts=[['50',SLAT['50']],['58',SLAT['58']],['61',SLAT['61']]].map(([k,l])=>[r.t[k]+r.delay,l]).sort((a,b)=>a[0]-b[0]);
+  if(t<pts[0][0]-150||t>pts[2][0]+150)return null;let i=t<pts[1][0]?0:1;const [t1,l1]=pts[i],[t2,l2]=pts[i+1];return l1+(l2-l1)*(t-t1)/((t2-t1)||1);}
+function trackLon(lat){return SLON['58']+(SLON['50']-SLON['61'])/(SLAT['50']-SLAT['61'])*(lat-SLAT['58']);}
+function simDraw(){
+  if(!car)return;const p=car.leg?simPos():NODE[simScen.from];const W=360,H=320,mpp=3.0;
+  const cy=Math.min(51.0185,Math.max(50.9965,p.lat)),cx=-114.0652;
+  const X=lon=>W/2+(lon-cx)*M_LON/mpp,Y=lat=>H/2-(lat-cy)*M_LAT/mpp;
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;border-radius:14px;background:#10161D"><rect width="'+W+'" height="'+H+'" fill="#10161D"/>';
+  s+='<line x1="'+X(MAC)+'" y1="0" x2="'+X(MAC)+'" y2="'+H+'" stroke="#2B3744" stroke-width="10"/>';
+  s+='<line x1="'+X(EST)+'" y1="'+Y(SLAT['50'])+'" x2="'+X(EST)+'" y2="'+Y(SLAT['61'])+'" stroke="#2B3744" stroke-width="7"/>';
+  for(const id of ['50','58','61'])s+='<line x1="'+X(MAC)+'" y1="'+Y(SLAT[id])+'" x2="'+X(EST)+'" y2="'+Y(SLAT[id])+'" stroke="#2B3744" stroke-width="7"/><text x="'+(X(MAC)-8)+'" y="'+(Y(SLAT[id])+4)+'" fill="#9AA6B2" font-size="11" text-anchor="end">'+id+' Ave</text>';
+  const la=cy+H/2*mpp/M_LAT,lb=cy-H/2*mpp/M_LAT;
+  s+='<line x1="'+X(trackLon(la))+'" y1="0" x2="'+X(trackLon(lb))+'" y2="'+H+'" stroke="#6F7C89" stroke-width="2" stroke-dasharray="3 5"/>';
+  s+='<text x="'+(X(MAC)+8)+'" y="14" fill="#6F7C89" font-size="10">Macleod Tr</text><text x="'+(X(trackLon(lb))+6)+'" y="'+(H-8)+'" fill="#6F7C89" font-size="10">CTrain + CPKC tracks</text><text x="'+(X(EST)-6)+'" y="'+(Y(SLAT['61'])+16)+'" fill="#6F7C89" font-size="10" text-anchor="end">east-side street</text>';
+  for(const r of simTrips){const l=trainLat(r,SIM.t);if(l==null)continue;const y=Y(l);if(y<-20||y>H+20)continue;
+    s+='<rect x="'+(X(trackLon(l))-4)+'" y="'+(y-16)+'" width="8" height="32" rx="3" fill="'+(r.tag?'#FFD166':'#E8EDF2')+'"/>';}
+  for(const f of simFreight){if(SIM.t>=f.a-30&&SIM.t<=f.b+30){const y=Y(SLAT[f.x]);s+='<rect x="'+(X(SLON[f.x])-5)+'" y="'+(y-60)+'" width="10" height="120" rx="2" fill="#C0392B" opacity="0.8"/>';}}
+  for(const id of ['50','58','61']){const g=simGate(id,SIM.t);const st=lastState&&lastState.st&&lastState.st.find(z=>z.c.id===id);
+    const appTxt=st&&st.arr!=null?(st.ok?'app: clear':'app: train'):'';
+    s+='<circle cx="'+X(SLON[id])+'" cy="'+Y(SLAT[id])+'" r="9" fill="'+(SIM.truth?(g?(g.freight?'#C0392B':'#FF9A4D'):'#2E7D5B'):'#3A4654')+'" stroke="#0B0F14" stroke-width="2"/>';
+    if(appTxt)s+='<text x="'+(X(SLON[id])+14)+'" y="'+(Y(SLAT[id])-8)+'" fill="'+(st.ok?'#9BDCFF':'#FFB27A')+'" font-size="10">'+appTxt+'</text>';}
+  const drop=SIM.t<simDrop;
+  s+='<circle cx="'+X(p.lon)+'" cy="'+Y(p.lat)+'" r="'+(drop?14:8)+'" fill="'+(drop?'none':'#5CC8FF')+'" stroke="'+(drop?'#5CC8FF':'#0B0F14')+'" stroke-width="2" '+(drop?'stroke-dasharray="3 3"':'')+'/>';
+  s+='</svg>';$('simMap').innerHTML=s;
+  $('simClock').textContent=fmt(SIM.t,1)+' · '+SIM.speed+'× · '+Math.round(car.v*3.6)+' km/h'+(simScen.policy==='loop'?' · lap '+simLap+' of '+simScen.laps:'')+(drop?' · GPS lost':'')+(SIM.run?'':' · paused');
+  $('simPlay').textContent=SIM.run?'Pause':'Play';}
+function haxFlags(){
+  const L=simLog,flags=[];const add=(t,kind,text)=>flags.push({t,kind,text});
+  for(const p of L.passes){const c=p.calls;
+    if(!c.length)add(p.t,'Silent','No call before crossing '+p.x+' Ave');
+    else{const last=c.at(-1),lead=Math.round(p.t-last.t);
+      if(lead<12)add(last.t,'Late call','Call about '+p.x+' came only '+lead+' s before the crossing');
+      if(lead>75)add(last.t,'Early call','Call about '+p.x+' came '+lead+' s before the crossing, easy to forget');
+      for(let i=1;i<c.length;i++)if(c[i].v!==c[i-1].v)add(c[i].t,'Changed its mind','Said '+c[i-1].v+', then '+c[i].v+' about '+p.x);
+      const v=last.v;if(v==='clear'&&p.stopped)add(p.t,'Wrong','Said clear, but stopped '+p.stopSec+' s at '+p.x+(p.why?' ('+p.why+')':''));
+      if(v==='train'&&!p.stopped)add(p.t,'Wrong','Warned of a train at '+p.x+', went straight through');}}
+  for(let i=1;i<L.calls.length;i++)if(L.calls[i].t-L.calls[i-1].t<8)add(L.calls[i].t,'Chatter','Two calls '+Math.round(L.calls[i].t-L.calls[i-1].t)+' s apart');
+  for(const c of L.calls){const w=c.text.split(/\s+/).length;if(w>14)add(c.t,'Long','Call of '+w+' words: "'+c.text+'"');}
+  if(L.dropFixes)add(L.t0,'GPS gap',L.dropFixes+' s with no GPS');
+  return flags.sort((a,b)=>a.t-b.t);}
+function simFinish(){
+  if(!SIM.run&&simLog.done)return;SIM.run=false;simLog.done=true;
+  const L=simLog,F=haxFlags();const scored=L.passes.filter(p=>p.calls.length);const right=scored.filter(p=>{const v=p.calls.at(-1).v;return (v==='clear')!==p.stopped;}).length;
+  const kinds={};F.forEach(f=>kinds[f.kind]=(kinds[f.kind]||0)+1);
+  const lines=[];lines.push('CLEARWAY SIMULATION · '+simScen.name);lines.push('Sim time '+fmt(L.t0)+' to '+fmt(SIM.t)+' · '+L.passes.length+' crossings · '+L.calls.length+' spoken calls');
+  lines.push('Calls right: '+right+' of '+scored.length+' · Stops: '+L.passes.filter(p=>p.stopped).length);
+  lines.push('HAX flags: '+(Object.keys(kinds).length?Object.entries(kinds).map(([k,n])=>k+' '+n).join(', '):'none'));lines.push('');
+  lines.push('TIMELINE');
+  const ev=[...L.calls.map(c=>({t:c.t,s:'Said: "'+c.text+'"'})),...L.passes.map(p=>({t:p.t,s:'Crossed '+p.x+' Ave: '+(p.stopped?'stopped '+p.stopSec+' s'+(p.why?' ('+p.why+')':''):'through')+(p.lap?' · lap '+p.lap:'')})),...L.notes.map(n=>({t:n.t,s:'World: '+n.text})),...L.prompts.map(n=>({t:n.t,s:'Prompt: '+n.text})),...L.decisions.map(d=>({t:d.t,s:'Driver at '+d.at+': '+d.choice+' (app: '+d.app+')'})),...F.map(f=>({t:f.t,s:'FLAG '+f.kind+': '+f.text}))].sort((a,b)=>a.t-b.t);
+  ev.forEach(e=>lines.push(fmt(e.t,1)+'  '+e.s));
+  simLog.report=lines.join('\n');
+  $('simReport').style.display='block';
+  $('simRepHead').textContent=right+' of '+scored.length+' calls right · '+F.length+' HAX flags';
+  $('simRepBody').innerHTML=Object.keys(kinds).length?Object.entries(kinds).map(([k,n])=>'<li>'+k+': '+n+'</li>').join(''):'<li>No flags</li>';
+  $('simRepList').innerHTML=F.slice(0,40).map(f=>'<li>'+fmt(f.t,1)+' · <b>'+f.kind+'</b> · '+f.text.replace(/</g,'&lt;')+'</li>').join('');
+  const hist=store.get('simRuns',[]);hist.unshift({date:new Date().toISOString(),scenario:simScen.name,right,scored:scored.length,flags:kinds});store.set('simRuns',hist.slice(0,50));
+  say('Simulation finished. '+right+' of '+scored.length+' calls right.');}
+async function simStart(){
+  const key=$('simScen').value;simScen=SCEN[key];
+  SIM.on=true;SIM.run=true;SIM.speed=parseFloat(store.get('simSpeed','1'))||1;SIM.truth=true;SIM.t=hm(simScen.start)-20;SIM.wd='Thu';
+  simTrips=TRIPS.map(r=>({d:r[0],t:{'50':r[1],'58':r[2],'61':r[3]},delay:0,tag:''}));simFreight=[];simFired={};simLap=0;simDrop=0;simJitter=0;simCrawl=0;simEndAt=null;simNextFix=SIM.t+1;
+  simLog={t0:SIM.t,calls:[],passes:[],notes:[],prompts:[],decisions:[],dropFixes:0,done:false};
+  car={leg:null,queue:[],s:0,v:0,done:false,stopSec:0};
+  autoMode=false;testView=false;live=null;
+  if(simScen.mode==='loop'){setMode('home',false);await startLoop();}
+  else{setMode(simScen.mode,false);await start(false);}
+  $('simPanel').style.display='block';$('simReport').style.display='none';
+  if(simScen.from==='W'){car.leg=leg('W','W',5);car.leg.len=0.01;car.queue=[];}else nextLegOrEnd();car.holdUntil=SIM.t+8;
+  simLastReal=0;if(!simRAF)simRAF=requestAnimationFrame(simFrame);}
+function simStop(){SIM.on=false;SIM.run=false;$('simPanel').style.display='none';}
+/* record spoken calls */
+const _callSay=callSay;callSay=function(t){if(SIM.on&&simLog&&!simLog.done){const m=t.match(/\b(50|58|61)\b/);const v=/train|busy/i.test(t)?'train':'clear';simLog.calls.push({t:SIM.t,text:t,x:m?m[1]:'',v});if(car&&car.approach&&m&&m[1]===car.approach.x)car.approach.calls.push(SIM.t);}return _callSay(t);};
+$('simStart').onclick=()=>{unlockAudio();decodeAll();simStart();};
+$('simPlay').onclick=()=>{SIM.run=!SIM.run;simDraw();};
+['1','2','4','8'].forEach(v=>{$('simX'+v).onclick=()=>{SIM.speed=+v;store.set('simSpeed',v);simDraw();};});
+$('simTruth').onclick=()=>{SIM.truth=!SIM.truth;$('simTruth').textContent=SIM.truth?'Hide real gates':'Show real gates';simDraw();};
+$('simCopy').onclick=()=>{try{navigator.clipboard.writeText(simLog.report||'');$('simCopy').textContent='Copied report';}catch(e){}};
+$('simScen').innerHTML=Object.entries(SCEN).map(([k,s])=>'<option value="'+k+'"'+(k==='gauntlet'?' selected':'')+'>'+s.name+'</option>').join('');
+$('simSpeedSel').value=store.get('simSpeed','1');$('simSpeedSel').onchange=e=>store.set('simSpeed',e.target.value);
+
+setMode(mode,false);
+render();setInterval(()=>{if($('plan').style.display!=='none')render();},5000);
+}
+</script>
+</body>
+</html>
