@@ -1666,8 +1666,8 @@ $('simScen').innerHTML=Object.entries(SCEN).map(([k,s])=>'<option value="'+k+'"'
 $('simSpeedSel').value=store.get('simSpeed','1');$('simSpeedSel').onchange=e=>store.set('simSpeed',e.target.value);
 
 /* ================= TRIP: voice-first flow ================= */
-var TRIP={active:false};var wAsking=false;
-function isEcho(t){return /where are we going|home or work|or work|did not catch|i will assume|say clearway/i.test(t||'');}var spokenHook=null;
+var TRIP={active:false};var wAsking=false;const rnow=()=>Date.now()/1000;
+function isEcho(t){return /where are we going|home or work|or work|did not catch|i will assume|say clearway|which one would you like|your usual is|should be clear|will have a train|just say so|should both be/i.test(t||'');}var spokenHook=null;
 const WAKE=/\b(hey\s+)?(clear\s?way|clearway|clear\s?weigh|clare\s?way|clearwater)\b/i;
 let places=store.get('places',{}),prefs=Object.assign({work:'61',home:'58',wake:true,minW:12,minH:3},store.get('prefs',{}));
 function savePrefs(){store.set('prefs',prefs);}
@@ -1691,8 +1691,8 @@ function tSay(text,opts){opts=opts||{};jLog('said',text);$('tSaid').textContent=
   if(muted&&(opts.call||(typeof DRIVE!=='undefined'&&DRIVE.on))){if(opts.after)opts.after();return;}
   say(text,opts.after);}
 function wPause(){try{if(wrec){wrec.onend=null;wrec.abort();}}catch(e){}wrec=null;}
-function wResume(){clearTimeout(wRestartT);if(wrec)return;if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>now().sec))return;wRestartT=setTimeout(wListen,250);}
-function micLine(){$('tMic').textContent=!SR?'Tap Talk to speak.':(wExpect?'Listening for your answer…':(wAwaitUntil>now().sec?'Listening…':(prefs.wake?'Say “Clearway” to ask, or tap the screen.':'Tap Talk to speak.')));}
+function wResume(){clearTimeout(wRestartT);if(wrec)return;if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>rnow()))return;wRestartT=setTimeout(wListen,250);}
+function micLine(){$('tMic').textContent=!SR?'Tap Talk to speak.':(wExpect?'Listening for your answer…':(wAwaitUntil>rnow()?'Listening…':(prefs.wake?'Say “Clearway” to ask, or to switch avenues.':'Tap Talk to speak.')));}
 function wListen(){
   if(!TRIP.active||wSpeaking||!SR)return micLine();
   wPause();try{wrec=new SR();}catch(e){wrec=null;return micLine();}
@@ -1707,17 +1707,21 @@ function heard(alts){
   const raw=alts[0]||'';const all=alts.join(' | ');
   if(wExpect){if(isEcho(raw)){jLog('heard','(my own voice, ignored)');return;}jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(all);return;}
   const m=all.match(WAKE);
-  if(wAwaitUntil>now().sec){wAwaitUntil=0;jLog('heard','"'+raw+'"');tCommand(all);return;}
+  if(wAwaitUntil>rnow()){wAwaitUntil=0;jLog('heard','"'+raw+'"');tCommand(all);return;}
   if(!m)return;
   jLog('heard','"'+raw+'"');
   const after=raw.split(WAKE).pop().replace(/^[\s,.!?]+/,'');
   if(after&&after.split(/\s+/).length>=1&&!/^(hey|ok|okay)$/i.test(after))tCommand(after+' | '+all);
-  else{wAwaitUntil=now().sec+7;tSay('Yes?',{after:()=>{wResume();}});}}
-function askOnce(question,cb){wExpect=cb;TRIP.expDeadline=null;tSay(question,{after:()=>{TRIP.expDeadline=now().sec+8;wResume();setTimeout(()=>{if(wExpect===cb){wExpect=null;cb('');}},8000);}});}
-function expireAsk(){if(wExpect&&TRIP.expDeadline!=null&&now().sec>=TRIP.expDeadline){const f=wExpect;wExpect=null;TRIP.expDeadline=null;f('');}}
+  else{wAwaitUntil=rnow()+7;tSay('Yes?',{after:()=>{wResume();}});}}
+function askOnce(question,cb){wExpect=cb;TRIP.expDeadline=null;tSay(question,{after:()=>{TRIP.expDeadline=rnow()+8;wResume();setTimeout(()=>{if(wExpect===cb){wExpect=null;cb('');}},8000);}});}
+function expireAsk(){if(wExpect&&TRIP.expDeadline!=null&&rnow()>=TRIP.expDeadline){const f=wExpect;wExpect=null;TRIP.expDeadline=null;f('');}}
 /* ---------- planning ---------- */
 const ORDER=['50','58','61'];
 function allowedIds(p){if(TRIP.to==='work')return ORDER.slice();const near50=p&&p.lat>51.005;return near50?ORDER.slice():['58','61'];}
+const ALLOW={work:{'50':12,'58':25,'61':35},home:{'50':30,'58':35,'61':45}};
+function routeAllow(id,road){return (ALLOW[TRIP.to]||{})[id]*Math.min(1,road/500)||0;}
+function verdictBoth(id,arr,m){const a0=arr-((TRIP.allow||{})[id]||0);const b1=blockM(id,arr,m),b0=blockM(id,a0,m);return {sure:!!b1===!!b0,train:!!b1&&!!b0,clear:!b1&&!b0,b:b1||b0};}
+function edgeGap(id,t){let g=1e9;for(const [d,s0] of T[id]){const a=s0-PRE,b=s0+POST;g=Math.min(g,Math.abs(t-a),Math.abs(t-b));}return g;}
 function tripEtas(p,v){const out={};const t=now().sec;const allowed=allowedIds(p);
   for(const c of X){if(!allowed.includes(c.id))continue;
     if(TRIP.committed&&c.id!==TRIP.choice)continue;
@@ -1727,29 +1731,76 @@ function tripEtas(p,v){const out={};const t=now().sec;const allowed=allowedIds(p
     const road=TRIP.to==='work'?Math.max(dy,0)+dx:Math.abs(dy)+dx;
     let eta;
     if(road>4000)eta=(TRIP.to==='home'?prefs.minH:prefs.minW)*60+(TRIP.to==='home'?0:c.off);
-    else{const cruise=Math.max(v||0,road>800?13:11.5);eta=road/cruise+(TRIP.onAve===c.id?0:(TRIP.to==='work'?8:3));}
+    else{const cruise=Math.max(v||0,road>800?13:11.5);const al=TRIP.onAve===c.id?0:routeAllow(c.id,road);(TRIP.allow=TRIP.allow||{})[c.id]=al;eta=road/cruise+al;}
     if(live&&t-live.at<60&&live.d[c.id]!=null&&live.road[c.id]>30)eta=live.d[c.id]*Math.min(1.5,road/live.road[c.id]);
     out[c.id]=t+eta;}
   return out;}
 function blockM(id,t,m){for(const [d,s] of T[id]){if(t>=s-PRE-m&&t<=s+POST+m)return {d,s,wait:Math.max(0,Math.round(s+POST-t))};}return null}
 function waitS(w){return w<20?'Just a short wait.':w<45?'About thirty seconds.':w<75?'About a minute.':'Over a minute.';}
-function judge(arr,m){m=m==null?15:m;return Object.keys(arr).map(id=>{const a=arr[id];const b=blockM(id,a,m);return {c:X.find(x=>x.id===id),id,arr:a,b,ok:!b};}).sort((a,b)=>ORDER.indexOf(a.id)-ORDER.indexOf(b.id));}
+function judge(arr,m){m=m==null?5:m;return Object.keys(arr).map(id=>{const a=arr[id];const b=blockM(id,a,m);return {c:X.find(x=>x.id===id),id,arr:a,b,ok:!b};}).sort((a,b)=>ORDER.indexOf(a.id)-ORDER.indexOf(b.id));}
 function choose(st){const pref=TRIP.to==='work'?prefs.work:prefs.home;const P=st.find(s=>s.id===pref);if(P&&P.ok)return P;const clear=st.filter(s=>s.ok).sort((a,b)=>a.arr-b.arr);if(clear.length)return clear[0];return st.slice().sort((a,b)=>(a.b.wait+a.arr)-(b.b.wait+b.arr))[0]||null;}
 function why(st){return st.map(s=>s.id+' Ave ~'+fmt(s.arr,1)+': '+(s.ok?'clear'+(nextAfter(s.id,s.arr)!=null?' (next train '+nextAfter(s.id,s.arr)+' s later)':''):'train ('+(s.b.d==='N'?'northbound':'southbound')+' '+fmt(s.b.s,1)+', ~'+s.b.wait+' s wait)')).join(' · ');}
 function setLastState(st,pick_){lastState={st:st.map(s=>({c:s.c,arr:s.arr,b:s.b,ok:s.ok})),best:pick_?{c:pick_.c,arr:pick_.arr,b:pick_.b,ok:pick_.ok}:null,t:now().sec};}
 function showAdvice(s,extra){if(!s){$('tBig').textContent='…';$('tSub').textContent='';$('tScreen').className='scr';return;}
   $('tBig').textContent=s.id+' Ave';$('tSub').textContent=extra||(s.ok?'clear':'train · ~'+s.b.wait+' s');$('tScreen').className='scr '+(s.ok?'go':'stop');}
+/* ---------- how Clearway talks ---------- */
+function pickId(q){q=(q||'').toLowerCase();
+  if(/\b58(th)?\b|fifty[\s-]?eigh/.test(q))return '58';
+  if(/\b61(st)?\b|sixty[\s-]?(one|first)/.test(q))return '61';
+  if(/\b50(th)?\b|fiftieth|\bfifty\b/.test(q))return '50';
+  if(/\b(usual|normal|regular|same as always)\b/.test(q))return 'usual';
+  if(/\b(you (pick|choose|decide)|either|any( of them)?|doesn'?t matter|whatever|don'?t care|surprise me)\b/.test(q))return 'any';
+  return null;}
+function waitTail(w){return w<20?'only a few seconds':w<45?'about thirty seconds':w<75?'about a minute':'a little over a minute';}
+function waitLine(w){return w<20?'It should only take a few seconds.':'Expect '+waitTail(w)+'.';}
+function etasFree(){const c=TRIP.committed;TRIP.committed=false;try{return tripEtas(TRIP.pos,TRIP.v);}finally{TRIP.committed=c;}}
+function usualId(){return TRIP.to==='work'?prefs.work:prefs.home;}
+function setChoice(c,why_){TRIP.choice=c.id;TRIP.choiceSince=now().sec;TRIP.reason=why_;showAdvice(c);}
 function plan(first){
-  const st=judge(tripEtas(TRIP.pos,TRIP.v));if(!st.length)return;const c=choose(st);const pref=TRIP.to==='work'?prefs.work:prefs.home;const P=st.find(s=>s.id===pref);
-  TRIP.choice=c.id;TRIP.choiceSince=now().sec;setLastState(st,c);showAdvice(c);
+  const st=judge(tripEtas(TRIP.pos,TRIP.v));if(!st.length)return;
+  const u=usualId(),U=st.find(s=>s.id===u),n=st.length;
+  const clear=st.filter(s=>s.ok).sort((a,b)=>a.arr-b.arr);
+  const L=[TRIP.to==='home'?'Heading home.':'Heading to work.'];let c,ask=false,alt=null;
   jLog('think',why(st));
-  let line=(TRIP.to==='home'?'Heading home. ':'Heading to work. ');
-  if(c.id===pref&&c.ok){line+='Your usual '+pref+' looks clear.';TRIP.reason='I picked '+pref+' Avenue because it is your usual crossing and it looks clear.';}
-  else if(c.ok&&P){line+='Take '+c.id+' Avenue today. '+pref+' will have a train.';TRIP.reason='I picked '+c.id+' Avenue because '+pref+' Avenue has a train when we get there.';}
-  else if(c.ok){line+='Take '+c.id+' Avenue.';TRIP.reason='I picked '+c.id+' Avenue because it looks clear.';}
-  else{line+='Trains everywhere around then. '+c.id+' is the shortest wait.';TRIP.reason='I picked '+c.id+' Avenue because it has the shortest wait.';}
+  if(n===1){c=st[0];L.push('Only '+c.id+' Avenue is left on the way.');
+    if(c.ok)L.push('It should be clear when you get there.');else{L.push('Heads up, a train should be there when you arrive.');L.push(waitLine(c.b.wait));}
+    TRIP.reason=c.id+' is the only one left on the way.';}
+  else if(clear.length===n){c=U||clear[0];ask=true;
+    L.push(n===3?'All three avenues should be clear when you get there.':'Both '+st[0].id+' and '+st[1].id+' should be clear when you get there.');
+    L.push('Which one would you like today?');if(U)L.push('Your usual is '+u+'.');
+    TRIP.reason='All of them should be clear, so I went with '+c.id+'.';}
+  else if(U&&U.ok){c=U;L.push('Your usual, '+u+', should be clear when you get there.');TRIP.reason=u+' is your usual, and it should be clear.';}
+  else if(clear.length){c=clear[0];
+    if(U)L.push('Your usual, '+u+', will have a train when you get there.');
+    if(clear.length===1){if(n===3){L.push('Of all three, only '+c.id+' Avenue should be clear by the time you reach it.');L.push('Take '+c.id+' today.');}
+      else L.push(c.id+' should be clear, so take '+c.id+' today.');}
+    else{alt=clear[1];L.push(c.id+' and '+alt.id+' should both be clear.');L.push(c.id+' is the quicker one, so take '+c.id+'.');L.push('If you would rather take '+alt.id+', just say so.');}
+    TRIP.reason=U?'Your usual, '+u+', will have a train, and '+c.id+' should be clear.':(alt?c.id+' and '+alt.id+' were both clear, and '+c.id+' is quicker.':c.id+' is the only one that should be clear.');}
+  else{c=st.slice().sort((a,b)=>(a.b.wait+a.arr)-(b.b.wait+b.arr))[0];
+    if(n===3)L.push('All three will have a train when you get there.');
+    else if(TRIP.to==='home')L.push('Your two crossings, '+st[0].id+' and '+st[1].id+', will both have trains.');
+    else L.push('Both '+st[0].id+' and '+st[1].id+' will have trains when you get there.');
+    L.push(c.id+' will be the '+(n===2?'shorter':'shortest')+' wait, '+waitTail(c.b.wait)+'.');
+    TRIP.reason='Every option has a train, and '+c.id+' has the shortest wait.';}
+  TRIP.hedged=!ask&&c.arr-now().sec>45&&edgeGap(c.id,c.arr)<20;if(TRIP.hedged)L.push(c.ok?'It is close, so I will confirm as we get nearer.':'It might clear before you get there, so I will confirm as we get nearer.');
+  setChoice(c,TRIP.reason);setLastState(st,c);
   jLog('decide',c.id+' Ave · '+(c.ok?'clear':'train, ~'+c.b.wait+' s')+(first?' (plan at start)':''));
-  TRIP.lastOk=c.ok;tSay(line,{call:true,x:c.id,v:c.ok?'clear':'train'});}
+  TRIP.lastOk=c.ok;TRIP.voiced={x:c.id,v:c.ok?'clear':'train',t:now().sec};
+  if(ask){TRIP.asking=true;askOnce(L.join(' '),ans=>{TRIP.asking=false;const k=pickId(ans);const ids=st.map(s=>s.id);
+      if(k&&ids.includes(k)){const s2=st.find(s=>s.id===k);setChoice(s2,'You asked for '+k+', so that is where we are headed.');setLastState(st,s2);jLog('decide','You picked '+k+' Ave');TRIP.userPick=true;TRIP.voiced={x:k,v:'clear'};tSay(k+' it is.');}
+      else if(k==='usual'||k==='any'){jLog('decide','Left it to me: '+c.id+' Ave');tSay(c.id===u?'Your usual, '+u+', it is.':c.id+' it is.');}
+      else{jLog('decide','No choice heard; kept '+c.id+' Ave');tSay(c.id===u?'I did not catch a choice, so we will take your usual, '+u+'.':'I did not catch a choice, so we will take '+c.id+'.');}});return;}
+  tSay(L.join(' '),{call:true,x:c.id,v:c.ok?'clear':'train',after:alt?()=>{wAwaitUntil=rnow()+8;wResume();}:null});}
+function canReach(id){return !(typeof DRIVE!=='undefined'&&DRIVE.on&&DRIVE.canTake&&!DRIVE.canTake(id));}
+function override(id,how){
+  const all=judge(etasFree(),5),s=all.find(x=>x.id===id);
+  if(id===TRIP.choice){if(s)tSay(id+' is already the plan. '+(s.ok?'It should be clear when you get there.':'Heads up, a train should be there when you arrive.'));return;}
+  const reachable=s&&canReach(id);
+  if(!reachable){tSay((TRIP.to==='home'&&!allowedIds(TRIP.pos).includes(id)?id+' Avenue is not on your way home.':id+' Avenue is behind us now.')+(TRIP.choice?' We will stay on '+TRIP.choice+'.':''));return;}
+  const old=TRIP.choice;Object.assign(TRIP,{userPick:true,hedged:false,committed:false,recheckN:0,recheckAt:null,final:null,divN:0,dprev:null});
+  setChoice(s,'You asked for '+id+', so that is where we are headed.');setLastState(all,s);jLog('decide','You chose '+id+' Ave instead of '+old+' Ave');
+  const L=['Okay, '+id+' it is.'];if(s.ok)L.push('It should be clear when you get there.');else{L.push('Heads up, a train should be there when you arrive.');L.push(waitLine(s.b.wait));}
+  TRIP.voiced={x:id,v:s.ok?'clear':'train'};tSay(L.join(' '),{call:true,x:id,v:s.ok?'clear':'train'});}
 /* ---------- the drive ---------- */
 function tripPos(pos){
   if(!TRIP.active)return;const p={lat:pos.coords.latitude,lon:pos.coords.longitude};const t=now().sec;
@@ -1761,54 +1812,77 @@ function tripPos(pos){
   if(dest&&Math.hypot((p.lat-dest.lat)*M_LAT,(p.lon-dest.lon)*M_LON)<150&&(TRIP.crossed||TRIP.pastAll)){return arrive();}
   // which avenue are we on?
   if(!TRIP.onAve&&prev){for(const c of X){const dy=(p.lat-c.lat)*M_LAT,dx=Math.abs(p.lon-c.lon)*M_LON,pdx=Math.abs(prev.lon-c.lon)*M_LON;if(Math.abs(dy)<70&&dx<500&&dx<pdx-3){TRIP.onAve=c.id;break;}}
-    if(TRIP.onAve){jLog('world','On '+TRIP.onAve+' Ave');if(TRIP.onAve!==TRIP.choice){jLog('decide','You took '+TRIP.onAve+' Ave instead of '+TRIP.choice+' Ave');TRIP.choice=TRIP.onAve;}commit('on the avenue');}}
+    if(TRIP.onAve){jLog('world','On '+TRIP.onAve+' Ave');if(TRIP.onAve!==TRIP.choice){jLog('decide','You took '+TRIP.onAve+' Ave instead of '+TRIP.choice+' Ave');TRIP.choice=TRIP.onAve;TRIP.deviated=true;TRIP.userPick=true;}commit('on the avenue');}}
   const st=judge(tripEtas(p,v));const mine=st.find(s=>s.id===TRIP.choice);
   if(!mine){if(!TRIP.committed&&st.length){const c=choose(st);TRIP.choice=c.id;jLog('decide','Moved past it; now '+c.id+' Ave');showAdvice(c);}setLastState(st,null);return;}
   setLastState(st,mine);
   // crossing + stop detection
   const d=Math.hypot((p.lat-mine.c.lat)*M_LAT,(p.lon-mine.c.lon)*M_LON);
   if(TRIP.committed&&!TRIP.crossed){if(d<120&&v!=null&&v<1.5)TRIP.stopSec+=dt;TRIP.minD=Math.min(TRIP.minD,d);if(TRIP.minD<45&&d>TRIP.minD+30){TRIP.crossed=true;outcome();}}
-  if(TRIP.committed&&!TRIP.crossed&&(TRIP.recheckN||0)<2&&(!TRIP.recheckAt||t-TRIP.recheckAt>25)&&mine.arr-t<22&&mine.arr-t>5){TRIP.recheckN=(TRIP.recheckN||0)+1;TRIP.recheckAt=t;const bT=blockM(mine.id,mine.arr,-12),bC=blockM(mine.id,mine.arr,5);const b=bT||bC,nv=bT?'train':(!bC?'clear':TRIP.final);
-    jLog('think','Rechecked close to the crossing. '+mine.id+' Ave ~'+fmt(mine.arr,1)+': '+(b?'train (~'+b.wait+' s wait)':'clear'));
-    if(nv!==TRIP.final){TRIP.final=nv;jLog('decide','Call changed to '+nv);showAdvice(mine);
-      if(b)tSay('Sorry, the train will beat us at '+mine.id+' after all. '+waitS(b.wait),{call:true,x:mine.id,v:'train'});
-      else tSay('Good news. '+mine.id+' looks clear now.',{call:true,x:mine.id,v:'clear'});}}
+  if(TRIP.committed&&!TRIP.crossed&&(TRIP.recheckN||0)<2&&(!TRIP.recheckAt||t-TRIP.recheckAt>25)&&mine.arr-t<22&&mine.arr-t>5){TRIP.recheckN=(TRIP.recheckN||0)+1;TRIP.recheckAt=t;
+    const T_=verdictBoth(mine.id,mine.arr,-12),C_=verdictBoth(mine.id,mine.arr,5);const nv=T_.train?'train':(C_.clear?'clear':null);
+    jLog('think','Rechecked close to the crossing. '+mine.id+' Ave ~'+fmt(mine.arr,1)+': '+(nv||'too close to call'));
+    const owe=TRIP.hedged||TRIP.final==='tight',was=TRIP.final;
+    if(nv){TRIP.final=nv;TRIP.hedged=false;TRIP.voiced={x:mine.id,v:nv,t};showAdvice(mine);
+      if(owe){jLog('decide','Settled: '+nv);
+        if(nv==='clear')tSay('Confirmed. '+mine.id+' Avenue, you are clear.',{call:true,x:mine.id,v:'clear'});
+        else tSay('As expected, the train will get to '+mine.id+' first. '+waitLine((T_.b||{}).wait||30),{call:true,x:mine.id,v:'train'});}
+      else if(nv!==was){jLog('decide','Call changed to '+nv);
+        if(nv==='train')tSay('Sorry, the train will beat us at '+mine.id+' after all. '+waitLine((T_.b||{}).wait||30),{call:true,x:mine.id,v:'train'});
+        else tSay('Good news. '+mine.id+' Avenue looks clear now.',{call:true,x:mine.id,v:'clear'});}}
+    else if(owe&&mine.arr-t<12){TRIP.final='tight';TRIP.hedged=false;TRIP.voiced={x:mine.id,v:'tight',t};tSay('Still too close to call at '+mine.id+'. Be ready to stop.',{call:true,x:mine.id,v:'train'});}
+    else if(owe)TRIP.recheckN=Math.max(0,(TRIP.recheckN||1)-1),TRIP.recheckAt=t-20;}
   if(TRIP.committed)return;
   // once you have turned toward the chosen crossing and away from the others, the plan is locked
   const dOf=id=>{const c=X.find(x=>x.id===id);return Math.hypot((p.lat-c.lat)*M_LAT,(p.lon-c.lon)*M_LON);};
   const others=st.filter(s=>s.id!==TRIP.choice);
   if(TRIP.dprev&&v!=null&&v>3&&others.length){const ok=dOf(TRIP.choice)<TRIP.dprev[TRIP.choice]-1&&others.every(s=>TRIP.dprev[s.id]!=null&&dOf(s.id)>TRIP.dprev[s.id]+1);TRIP.divN=ok?(TRIP.divN||0)+1:0;}
   TRIP.dprev={};st.forEach(s=>TRIP.dprev[s.id]=dOf(s.id));
-  if(TRIP.divN>=3)return commit('turned toward it');
+  if(TRIP.divN>=2)return commit('turned toward it');
   if(mine.arr-t<45)return commit('less than 45 s away');
   // stick with the plan unless it clearly stops working
   if(!mine.ok){TRIP.badSince=TRIP.badSince||t;}else TRIP.badSince=null;
   const alt=st.filter(s=>s.id!==TRIP.choice&&s.ok).sort((a,b)=>a.arr-b.arr)[0];
-  if(TRIP.badSince&&t-TRIP.badSince>=8&&alt&&TRIP.reroutes<2&&t-TRIP.choiceSince>=30){
+  if(!TRIP.userPick&&!TRIP.asking&&TRIP.badSince&&t-TRIP.badSince>=8&&alt&&canReach(alt.id)&&TRIP.reroutes<2&&t-TRIP.choiceSince>=30){
     TRIP.altSince=TRIP.altSince&&TRIP.altId===alt.id?TRIP.altSince:t;TRIP.altId=alt.id;
     if(t-TRIP.altSince>=8){const old=TRIP.choice;TRIP.choice=alt.id;TRIP.choiceSince=t;TRIP.reroutes++;TRIP.badSince=null;TRIP.altSince=null;
       jLog('think',why(st));jLog('decide','Switched from '+old+' Ave to '+alt.id+' Ave');
-      TRIP.reason='I picked '+alt.id+' Avenue because '+old+' Avenue has a train when we get there.';
-      showAdvice(alt);tSay('Change of plan. Take '+alt.id+' Avenue.',{call:true,x:alt.id,v:'clear'});}}
+      TRIP.reason=old+' will have a train now, so I switched you to '+alt.id+'.';TRIP.voiced={x:alt.id,v:'clear'};
+      showAdvice(alt);tSay('Change of plan. '+old+' Avenue will have a train now, so take '+alt.id+' instead.',{call:true,x:alt.id,v:'clear'});}}
   else if(!alt)TRIP.altSince=null;
   showAdvice(mine);}
 function commit(why_){if(TRIP.committed)return;TRIP.committed=true;TRIP.stopSec=0;TRIP.minD=1e9;
   const st=judge(tripEtas(TRIP.pos,TRIP.v),5);const mine=st.find(s=>s.id===TRIP.choice)||st[0];if(!mine)return;
   jLog('think','Committed to '+mine.id+' Ave ('+why_+'). '+why(st.filter(s=>s.id===mine.id)));TRIP.final=mine.ok?'clear':'train';
   showAdvice(mine);
+  const vb=verdictBoth(mine.id,mine.arr,5);
+  if(!vb.sure&&mine.arr-now().sec>25&&!TRIP.deviated){const already=TRIP.hedged&&TRIP.voiced&&TRIP.voiced.x===mine.id;TRIP.hedged=true;TRIP.final='tight';TRIP.voiced={x:mine.id,v:'tight',t:now().sec};if(already){jLog('think','Still too close to call; already said so.');return;}tSay('It is tight at '+mine.id+', so I will confirm as we get nearer.',{call:true,x:mine.id,v:TRIP.final});return;}
+  const v=mine.ok?'clear':'train',same=TRIP.voiced&&TRIP.voiced.x===mine.id&&TRIP.voiced.v===v;
+  if(TRIP.deviated){TRIP.deviated=false;TRIP.voiced={x:mine.id,v};
+    tSay('I see you took '+mine.id+' instead. '+(mine.ok?'It should be clear when you get there.':'Heads up, a train should be there when you arrive. '+waitLine(mine.b.wait)),{call:true,x:mine.id,v});return;}
+  if(same&&(TRIP.userPick||(now().sec-(TRIP.voiced.t||0)<25&&!TRIP.hedged))){jLog('think','Still '+v+'; no need to repeat it.');return;}
+  const flipped=!!TRIP.voiced&&TRIP.voiced.x===mine.id&&TRIP.voiced.v!==v;
+  if(flipped){TRIP.voiced={x:mine.id,v,t:now().sec};TRIP.hedged=false;
+    if(mine.ok)tSay('Good news. '+mine.id+' Avenue looks clear now.',{call:true,x:mine.id,v});else tSay('Sorry, the train will beat us at '+mine.id+' after all. '+waitLine(mine.b.wait),{call:true,x:mine.id,v});return;}
+  if(same&&TRIP.hedged&&!mine.ok){TRIP.hedged=false;TRIP.voiced={x:mine.id,v,t:now().sec};tSay('As expected, the train will get to '+mine.id+' first. '+waitLine(mine.b.wait),{call:true,x:mine.id,v});return;}
+  if(same&&TRIP.hedged&&mine.ok){TRIP.hedged=false;TRIP.voiced={x:mine.id,v,t:now().sec};tSay('Confirmed. '+mine.id+' Avenue, you are clear.',{call:true,x:mine.id,v});return;}
+  TRIP.voiced={x:mine.id,v};TRIP.hedged=false;
   if(mine.ok)tSay(mine.id+' Avenue, you are clear.',{call:true,x:mine.id,v:'clear'});
-  else tSay('Sorry, the train beats us at '+mine.id+' today. '+waitS(mine.b.wait),{call:true,x:mine.id,v:'train'});}
+  else if(same)tSay('As expected, the train will get to '+mine.id+' first. '+waitLine(mine.b.wait),{call:true,x:mine.id,v:'train'});
+  else tSay('Sorry, the train will beat us at '+mine.id+' today. '+waitLine(mine.b.wait),{call:true,x:mine.id,v:'train'});}
 function outcome(){const stopped=TRIP.stopSec>=3;const right=(TRIP.final==='clear')!==stopped;
   jLog('outcome',TRIP.choice+' Ave: '+(stopped?'stopped about '+Math.round(TRIP.stopSec)+' s':'went straight through')+' · prediction '+(right?'right':'wrong'));
   TRIP.journal.summary=TRIP.choice+' Ave · said '+TRIP.final+' · '+(stopped?'stopped '+Math.round(TRIP.stopSec)+' s':'through')+' · '+(right?'right':'wrong');jSave();
   $('tSub').textContent=stopped?'stopped':'through';}
-function arrive(){if(!TRIP.active||TRIP.arrived)return;TRIP.arrived=true;jLog('world','Arrived');tSay(TRIP.to==='home'?'You have arrived home.':'You have arrived at work.',{after:()=>endTrip(true)});}
+function arrive(){if(!TRIP.active||TRIP.arrived)return;TRIP.arrived=true;jLog('world','Arrived');tSay(TRIP.to==='home'?'You are home. Enjoy your evening.':'You have arrived at work. Have a good day.',{after:()=>endTrip(true)});}
 /* ---------- commands ---------- */
 function tCommand(text){const q=text.toLowerCase();
   if(/\b(end|stop|cancel|finish)\b.*\btrip\b|\bwe('re| are) (here|done)\b/.test(q)){tSay('Trip ended.',{after:()=>endTrip(true)});return;}
   if(/\bhome\b/.test(q)&&TRIP.to!=='home'&&!/\bwork\b/.test(q)){setDest('home','changed');return;}
   if(/\b(work|office)\b/.test(q)&&TRIP.to!=='work'&&!/\bhome\b/.test(q)){setDest('work','changed');return;}
   if(/\bwhy\b/.test(q)){tSay(TRIP.reason||'I have not picked a crossing yet.');return;}
+  {const k=pickId(q);const asks=/^\s*(is|are|will|what|how|when|should)\b|\bclear\?|\b(status|look like)\b/.test(q);const words=q.replace(/\|.*$/,'').trim().split(/\s+/).length;
+   if(k&&k!=='usual'&&k!=='any'&&!asks&&(/\b(take|taking|took|go|going|use|using|do|doing|try|prefer|rather|instead|switch|let'?s|want|pick|choose)\b/.test(q)||words<=3)){override(k,'said');return;}}
   if(/\b(quiet|mute|silence|stop talking)\b/.test(q)&&!/unmute/.test(q)){tSay('Okay, going quiet.');muted=true;return;}
   if(/\b(unmute|talk again|speak again)\b/.test(q)){muted=false;tSay('Okay, I will speak the calls again.');return;}
   const before=spokenHook;spokenHook=t=>{jLog('said',t);$('tSaid').textContent=t;};
@@ -1845,7 +1919,7 @@ function endTrip(done){if(!TRIP.active&&!done)return;TRIP.active=false;wPause();
 /* ---------- wiring ---------- */
 $('startTrip').onclick=()=>tripStart();
 $('tEnd').onclick=()=>{if(SIM&&SIM.on){if(!simLog.done){simFinish();$('tEnd').textContent='Close and go back to the lab';return;}simStop();$('drive').insertBefore($('simPanel'),$('drive').firstChild);$('tEnd').textContent='End trip';openLab();end();testView=true;setMode(mode,false);testSummary();return;}endTrip(true);};
-$('tTap').onclick=()=>{if(!TRIP.active)return;unlockAudio();if(!SR){tSay('Voice questions are not available in this browser.');return;}try{speechSynthesis.cancel();}catch(e){}wSpeaking=false;wAwaitUntil=now().sec+7;wListen();};
+$('tTap').onclick=()=>{if(!TRIP.active)return;unlockAudio();if(!SR){tSay('Voice questions are not available in this browser.');return;}try{speechSynthesis.cancel();}catch(e){}wSpeaking=false;wAwaitUntil=rnow()+7;wListen();};
 $('menuBtn').onclick=()=>show('mScreen');$('mClose').onclick=()=>show('hScreen');
 $('goTrips').onclick=()=>{jRender();show('jScreen');};$('goPlaces').onclick=()=>{renderPlaces();show('pScreen');};
 $('goSettings').onclick=()=>{$('prefWork').value=prefs.work;$('prefHome').value=prefs.home;$('prefWake').checked=!!prefs.wake;$('prefMicEarly').checked=prefs.micEarly!==false;$('prefMinW').value=prefs.minW;$('prefMinH').value=prefs.minH;show('sScreen');};
@@ -1861,6 +1935,15 @@ $('prefMinW').onchange=e=>{const v=+e.target.value;if(v>0){prefs.minW=v;savePref
 window.__answer=a=>{if(wExpect){const f=wExpect;wExpect=null;f(a);}};
 
 $('prefMicEarly').onchange=e=>{prefs.micEarly=e.target.checked;savePrefs();};
+
+/* every sentence Clearway can say, so the natural voice pack covers them */
+(function(){const I=['50','58','61'],P=[];const w=['It should only take a few seconds.','Expect about thirty seconds.','Expect about a minute.','Expect a little over a minute.'];const tails=['only a few seconds','about thirty seconds','about a minute','a little over a minute'];
+  P.push('It is close, so I will confirm as we get nearer.','It might clear before you get there, so I will confirm as we get nearer.','Confirmed.','Be ready to stop.',...I.map(x=>'It is tight at '+x+', so I will confirm as we get nearer.'),'Heading home.','Heading to work.','All three avenues should be clear when you get there.','Which one would you like today?','It should be clear when you get there.','Heads up, a train should be there when you arrive.','All three will have a train when you get there.','Change of plan.','Good news.','You are home.','Enjoy your evening.','You have arrived at work.','Have a good day.',...w);
+  for(const x of I){P.push('Only '+x+' Avenue is left on the way.','Your usual is '+x+'.','Your usual, '+x+', should be clear when you get there.',x+' Avenue will have a train when you get there.','Your usual, '+x+', will have a train when you get there.','As expected, the train will get to '+x+' first.',...tails.flatMap(t=>[x+' will be the shorter wait, '+t+'.',x+' will be the shortest wait, '+t+'.']),'Of all three, only '+x+' Avenue should be clear by the time you reach it.','Take '+x+' today.',x+' should be clear, so take '+x+' today.',x+' is the quicker one, so take '+x+'.','If you would rather take '+x+', just say so.',x+' has the shortest wait.',x+' it is.','Your usual, '+x+', it is.','I did not catch a choice, so we will take your usual, '+x+'.','I did not catch a choice, so we will take '+x+'.','Okay, '+x+' it is.',x+' is already the plan.',x+' Avenue is not on your way home.',x+' Avenue is behind us now.','We will stay on '+x+'.','I see you took '+x+' instead.',x+' Avenue, you are clear.','Sorry, the train will beat us at '+x+' today.','Sorry, the train will beat us at '+x+' after all.',x+' Avenue looks clear now.','Still too close to call at '+x+'.',x+' is the only one left on the way.','All of them should be clear, so I went with '+x+'.',x+' is your usual, and it should be clear.','Every option has a train, and '+x+' has the shortest wait.','You asked for '+x+', so that is where we are headed.',x+' is the only one that should be clear.');
+    for(const y of I)if(y!==x){P.push('Both '+x+' and '+y+' should be clear when you get there.',x+' and '+y+' should both be clear.','Your two crossings, '+x+' and '+y+', will both have trains.','Both '+x+' and '+y+' will have trains when you get there.',x+' Avenue will have a train now, so take '+y+' instead.','Your usual, '+x+', will have a train, and '+y+' should be clear.',x+' and '+y+' were both clear, and '+x+' is quicker.',x+' will have a train now, so I switched you to '+y+'.');}}
+  const seen=new Set(PHRASES);P.forEach(p=>{if(!seen.has(p)){seen.add(p);PHRASES.push(p);}});})();
+window.__P=PHRASES;window.__split=splitS;
+window.__cmd=tCommand;
 
 /* ---------- Places: set home / work from anywhere ---------- */
 let peKey='home',peMapObj=null,pePin=null,peCur=null;
@@ -2026,7 +2109,7 @@ function beginLoopOld(){const D=DRIVE,i=D.i;
 function endLoop(){const D=DRIVE,c=D.cur;if(!c||c.res)return;
   if(TRIP.journal){jLog('world','Simulator truth: '+(c.gateWait>=3?'the gate stopped us '+Math.round(c.gateWait)+' s':'no train at the gate')+(c.red>=3?' · red lights '+Math.round(c.red)+' s':''));c.j=TRIP.journal;jSave();}
   const j=TRIP.journal||{events:[]};const said=c.final||TRIP.final||null;const x=TRIP.choice;const stopped=c.gateWait>=3;
-  const right=said?((said==='clear')!==stopped):null;
+  const right=(said==='clear'||said==='train')?((said==='clear')!==stopped):null;
   c.res={x,said,gateWait:Math.round(c.gateWait),red:Math.round(c.red),right,first:(j.events.find(e=>e.kind==='said'&&/Heading/.test(e.text))||{}).text||''};
   if(TRIP.active){TRIP.active=false;try{wPause();}catch(e){}jSave();}
   D.results.push(c);renderRes();
@@ -2034,7 +2117,7 @@ function endLoop(){const D=DRIVE,c=D.cur;if(!c||c.res)return;
   D.phase='between';D.betweenUntil=performance.now()+2200;}
 function fixToEngine(){const p=pose(me,me.s),ll=LL(p.x,p.y);try{tripPos({coords:{latitude:ll.lat,longitude:ll.lon,speed:me.v}});}catch(e){console.error(e);}}
 function tick(dt){const D=DRIVE;if(D.phase!=='run')return;
-  if(me.hold){if(TRIP.planned&&SIM.t>=D.holdUntil)me.hold=false;}
+  if(me.hold){if(TRIP.planned&&SIM.t>=D.holdUntil&&!TRIP.asking)me.hold=false;}
   decide();step(dt);
   {const k=me.nodes.findIndex((n,i)=>n[0]==='X'&&me.cum[i]<=me.s&&!D.cur['x'+n]);if(k>=0){D.cur['x'+me.nodes[k]]=1;D.cur.crossAt=SIM.t;D.cur.crossX=me.nodes[k];}}
   if(me.block==='gate')D.cur.gateWait+=dt;else if(me.block==='light'&&me.v<.5)D.cur.red+=dt;
@@ -2068,6 +2151,9 @@ DRIVE.onDest=function(to){const D=DRIVE;if(!D.on||!D.isLive)return;if(D.dest===t
   const first=!me;D.dest=to;D.dens=to==='home'?1.15:1;const t=pickTime(to);
   if(first&&TRIP.journal){const sh=t-SIM.t;TRIP.journal.events.forEach(e=>e.t+=sh);}
   D.times=[t];const ll=placeCar(t);TRIP.pos=ll;TRIP.lastFix=null;TRIP.dprev=null;D.phase='run';};
+DRIVE.canTake=function(id){if(!me)return true;const ns=me.nodes,last=ns.at(-1);
+  if(DRIVE.dest==='work'){if(last==='M50')return true;if(ns.includes('X50'))return id==='50';if(last==='M58')return id!=='50';if(ns.includes('X58'))return id==='58';if(ns.includes('X61'))return id==='61';return true;}
+  if(last==='S2_61')return id!=='50';return ns.includes('X'+id);};
 DRIVE.endLive=function(){DRIVE.stop();$('dScreen').classList.remove('arrived');$('dScreen').classList.remove('live');cancelAnimationFrame(raf);raf=null;rafT=0;show('hScreen');homeStatus();};
 DRIVE.stop=function(){const D=DRIVE;if(TRIP.active){TRIP.active=false;try{wPause();}catch(e){}jSave();}D.phase='done';D.on=false;SIM.on=false;D.isLive=false;if(D.placesBak){places=D.placesBak;D.placesBak=null;}try{speechSynthesis.cancel();}catch(e){}};
 /* ---------- export ---------- */
