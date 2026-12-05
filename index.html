@@ -39,9 +39,91 @@ select{width:100%;height:48px;border-radius:12px;border:1px solid #263040;backgr
 .chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px}.chk input{width:24px;height:24px}
 #askBtn{min-height:72px;font-size:20px}
 #heard{min-height:20px;margin-top:6px}
+
+#app .scr{min-height:calc(100vh - 64px);flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:48px}
+.mark{font-weight:600;font-size:17px;letter-spacing:.2px}
+.icon{width:48px!important;height:48px;min-height:48px;margin:0!important;background:transparent;color:#E8EDF2;display:flex;align-items:center;justify-content:center}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.orb{width:220px!important;height:220px;border-radius:50%!important;background:#5CC8FF;color:#06202E;font-size:24px!important;font-weight:700;margin:0!important}
+.orb:active{transform:scale(.97)}
+.hint{color:#9AA6B2;font-size:14px;text-align:center;margin:0;min-height:20px}
+.tap{flex:1;background:transparent;margin:8px 0!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#E8EDF2;border-radius:28px!important;min-height:320px}
+#tScreen.go .tap{background:#0F3347}#tScreen.stop .tap{background:#3A2312}
+.big{font-size:64px;font-weight:700;line-height:1}
+.sub{font-size:24px;font-weight:600}
+.said{color:#C9D4DE;font-size:17px;text-align:center;min-height:48px;margin:8px 0;line-height:1.4}
+.link{background:transparent!important;color:#9AA6B2!important;width:auto!important;min-height:44px;margin:0 auto!important;font-size:16px!important;font-weight:500!important}
+.back{margin:0!important;padding:0}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:#151B23!important;color:#E8EDF2!important;border-radius:16px!important;padding:16px!important;margin:0!important;font-size:17px!important;font-weight:600;width:100%}
+.row span{font-size:14px;font-weight:400;color:#9AA6B2}
+.row.static input[type=checkbox]{width:26px;height:26px;margin-top:6px}
+pre{white-space:pre-wrap;font-size:13px;line-height:1.5;color:#C9D4DE;background:#151B23;border-radius:14px;padding:14px;margin:12px 0 0}
 </style>
 </head>
 <body>
+<div id="app">
+  <section id="hScreen" class="scr">
+    <header class="top"><span class="mark">Clearway</span><button class="icon" id="menuBtn" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
+    <div class="center">
+      <button class="orb" id="startTrip">Start trip</button>
+      <p class="hint" id="hStatus">&nbsp;</p>
+    </div>
+  </section>
+
+  <section id="tScreen" class="scr" style="display:none">
+    <div id="tSimSlot"></div>
+    <p class="hint" id="tWhere">&nbsp;</p>
+    <button class="tap" id="tTap" aria-label="Tap to talk to Clearway">
+      <span class="big" id="tBig">Listening</span>
+      <span class="sub" id="tSub">&nbsp;</span>
+    </button>
+    <p class="said" id="tSaid">&nbsp;</p>
+    <p class="hint" id="tMic">&nbsp;</p>
+    <button class="link" id="tEnd">End trip</button>
+  </section>
+
+  <section id="mScreen" class="scr" style="display:none">
+    <header class="top"><span class="mark">Menu</span><button class="icon" id="mClose" aria-label="Close menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <nav class="list">
+      <button class="row" id="goTrips">Trips<span>What Clearway decided, and why</span></button>
+      <button class="row" id="goPlaces">Places<span>Home and work</span></button>
+      <button class="row" id="goSettings">Settings<span>Usual crossings, wake word, voice</span></button>
+      <button class="row" id="goLab">Testing lab<span>Simulator, gate watch, test loop</span></button>
+    </nav>
+  </section>
+
+  <section id="pScreen" class="scr" style="display:none">
+    <header class="top"><button class="link back" data-back="1">‹ Back</button><span class="mark">Places</span><span></span></header>
+    <div class="list">
+      <div class="row static">Home<span id="pHome">Not set</span><button class="ghost" id="setHome">Set to where I am now</button></div>
+      <div class="row static">Work<span id="pWork">Not set</span><button class="ghost" id="setWork">Set to where I am now</button></div>
+      <p class="hint" id="pMsg">Stand at the place, then tap its button.</p>
+    </div>
+  </section>
+
+  <section id="sScreen" class="scr" style="display:none">
+    <header class="top"><button class="link back" data-back="1">‹ Back</button><span class="mark">Settings</span><span></span></header>
+    <div class="list">
+      <label class="row static">Usual crossing to work<select id="prefWork"><option value="50">50 Ave</option><option value="58">58 Ave</option><option value="61">61 Ave</option></select></label>
+      <label class="row static">Usual crossing home<select id="prefHome"><option value="58">58 Ave</option><option value="61">61 Ave</option></select></label>
+      <label class="row static">Answer to “Clearway” during trips<input type="checkbox" id="prefWake"></label>
+      <label class="row static">Minutes to the tracks from home<input type="number" id="prefMinW" min="1" max="60"></label>
+      <label class="row static">Minutes to the tracks from work<input type="number" id="prefMinH" min="1" max="30"></label>
+      <button class="row" id="goVoice">Voice and live traffic setup<span>Natural voice pack, Mapbox token</span></button>
+    </div>
+  </section>
+
+  <section id="jScreen" class="scr" style="display:none">
+    <header class="top"><button class="link back" data-back="1">‹ Back</button><span class="mark">Trips</span><span></span></header>
+    <div class="list" id="jList"></div>
+    <div id="jDetail" style="display:none"><pre id="jText"></pre><button class="ghost" id="jCopy">Copy this trip</button><button class="ghost" id="jBack">All trips</button></div>
+  </section>
+</div>
+
+<div id="lab" style="display:none">
+<button class="ghost" id="labBack" style="margin:0 0 12px">‹ Back to Clearway</button>
 <h1 id="title">CLEARWAY · 50 / 58 / 61 AVE</h1>
 
 <div id="plan">
@@ -176,6 +258,7 @@ select{width:100%;height:48px;border-radius:12px;border:1px solid #263040;backgr
 </div>
 <div class="muted">Calgary Transit weekday schedule, all day (valid to Dec 18). 58 and 50 Ave times are estimated between stations. Gate windows are estimates. Freight trains are not predicted. Always obey the gates and signals.</div>
 
+</div>
 <script>
 {
 const T={"61":[["N",15062],["N",15362],["N",15902],["N",16502],["N",16862],["N",17102],["N",17462],["N",17702],["N",18002],["N",18362],["N",18602],["S",18778],["N",18842],["N",19142],["S",19258],["N",19442],["N",20042],["S",20278],["S",20578],["N",20702],["S",21178],["N",21242],["N",21482],["S",21837],["N",21902],["S",22137],["N",22202],["S",22497],["N",22502],["S",22797],["N",22802],["S",23037],["N",23102],["S",23337],["N",23402],["S",23637],["N",23702],["S",23937],["N",24002],["S",24237],["N",24302],["S",24537],["N",24602],["S",24837],["N",24902],["S",25137],["N",25202],["S",25437],["N",25502],["S",25737],["N",25802],["S",26037],["N",26102],["S",26337],["N",26402],["S",26637],["N",26702],["S",26937],["N",27002],["S",27237],["N",27302],["S",27537],["N",27602],["S",27837],["N",27902],["S",28137],["N",28202],["S",28377],["N",28502],["S",28737],["N",28802],["S",29037],["N",29102],["S",29337],["N",29402],["S",29637],["N",29702],["S",29937],["N",30002],["S",30237],["N",30302],["S",30537],["N",30602],["S",30837],["N",30902],["S",31137],["N",31202],["S",31437],["N",31502],["S",31737],["N",31802],["S",32037],["S",32337],["N",32402],["S",32637],["S",32937],["N",33002],["S",33297],["N",33302],["S",33597],["S",33897],["N",33902],["S",34197],["S",34497],["N",34502],["S",34797],["N",34802],["S",35097],["N",35102],["S",35397],["N",35462],["S",35697],["N",35702],["S",35937],["N",36062],["S",36237],["N",36302],["S",36537],["N",36662],["S",36897],["N",36902],["S",37197],["S",37497],["N",37502],["S",38097],["N",38102],["N",38582],["S",38697],["S",39297],["N",39302],["S",39897],["N",39902],["S",40497],["N",40502],["S",41097],["N",41102],["S",41697],["N",41702],["S",42297],["N",42302],["S",42897],["N",42902],["S",43497],["N",43502],["S",44097],["N",44102],["S",44457],["N",44702],["S",45297],["N",45302],["S",45897],["N",45902],["S",46497],["N",46502],["N",46982],["S",47097],["S",47697],["N",47702],["S",48297],["N",48302],["S",48897],["N",48902],["S",49497],["N",49502],["N",49802],["S",50097],["N",50102],["S",50697],["N",50702],["N",51002],["S",51297],["N",51302],["N",51842],["S",51897],["N",52082],["S",52497],["N",52502],["S",52977],["N",53102],["N",53642],["S",53697],["N",53882],["S",54177],["N",54302],["N",54602],["S",54837],["N",54902],["N",55142],["S",55437],["N",55442],["S",55737],["N",55802],["S",56037],["N",56102],["S",56337],["N",56402],["S",56637],["N",56702],["S",56937],["N",57002],["S",57237],["N",57302],["S",57477],["N",57602],["S",57717],["S",57837],["N",57902],["S",58137],["N",58202],["S",58437],["N",58502],["S",58737],["N",58802],["S",59037],["N",59102],["S",59337],["N",59402],["S",59637],["N",59642],["N",59882],["S",59937],["N",60002],["S",60237],["N",60302],["S",60537],["N",60602],["S",60777],["N",60902],["S",61137],["N",61202],["S",61437],["N",61502],["S",61737],["N",61802],["S",62037],["N",62102],["S",62337],["N",62402],["S",62637],["N",62702],["S",62937],["N",62942],["S",63237],["N",63242],["S",63537],["N",63542],["S",63837],["N",63842],["S",64078],["N",64142],["S",64378],["N",64442],["S",64558],["N",64742],["S",64858],["N",65042],["S",65158],["N",65342],["S",65458],["S",65758],["S",65998],["N",66002],["S",66298],["N",66302],["S",66598],["S",66898],["N",66902],["S",67198],["S",67438],["N",67502],["S",67678],["N",68282],["S",68338],["S",68698],["N",68822],["S",69298],["N",69482],["S",69598],["S",69898],["N",69902],["S",70198],["S",70498],["N",70622],["N",71102],["S",71218],["S",71698],["N",71702],["S",72298],["N",72302],["N",72842],["S",72898],["S",73498],["N",73502],["S",74098],["N",74102],["S",74698],["N",74702],["S",75298],["N",75302],["S",75898],["N",75902],["S",76498],["N",76502],["S",77098],["N",77402],["S",77758],["N",78302],["S",78598],["S",79078],["N",79202],["S",79558],["S",79978],["N",80102],["S",80398],["N",81002],["S",81298],["N",81902],["S",82198],["N",82802],["S",83098],["N",83702],["S",83998],["N",84602],["S",84898],["N",85502],["S",85798],["N",86402],["S",86698],["N",87302],["S",87598],["N",88202],["S",88498],["N",89102],["S",89398],["S",90298],["S",91198],["S",92098],["S",92998]],"58":[["N",15094],["N",15394],["N",15934],["N",16534],["N",16894],["N",17134],["N",17494],["N",17734],["N",18034],["N",18394],["N",18634],["S",18746],["N",18874],["N",19174],["S",19226],["N",19474],["N",20074],["S",20246],["S",20546],["N",20734],["S",21146],["N",21274],["N",21514],["S",21794],["N",21934],["S",22094],["N",22234],["S",22454],["N",22534],["S",22754],["N",22834],["S",22994],["N",23134],["S",23294],["N",23434],["S",23594],["N",23734],["S",23894],["N",24034],["S",24194],["N",24334],["S",24494],["N",24634],["S",24794],["N",24934],["S",25094],["N",25234],["S",25394],["N",25534],["S",25694],["N",25834],["S",25994],["N",26134],["S",26294],["N",26434],["S",26594],["N",26734],["S",26894],["N",27034],["S",27194],["N",27334],["S",27494],["N",27634],["S",27794],["N",27934],["S",28094],["N",28234],["S",28334],["N",28534],["S",28694],["N",28834],["S",28994],["N",29134],["S",29294],["N",29434],["S",29594],["N",29734],["S",29894],["N",30034],["S",30194],["N",30334],["S",30494],["N",30634],["S",30794],["N",30934],["S",31094],["N",31234],["S",31394],["N",31534],["S",31694],["N",31834],["S",31994],["S",32294],["N",32434],["S",32594],["S",32894],["N",33034],["S",33254],["N",33334],["S",33554],["S",33854],["N",33934],["S",34154],["S",34454],["N",34534],["S",34754],["N",34834],["S",35054],["N",35134],["S",35354],["N",35494],["S",35654],["N",35734],["S",35894],["N",36094],["S",36194],["N",36334],["S",36494],["N",36694],["S",36854],["N",36934],["S",37154],["S",37454],["N",37534],["S",38054],["N",38134],["N",38614],["S",38654],["S",39254],["N",39334],["S",39854],["N",39934],["S",40454],["N",40534],["S",41054],["N",41134],["S",41654],["N",41734],["S",42254],["N",42334],["S",42854],["N",42934],["S",43454],["N",43534],["S",44054],["N",44134],["S",44414],["N",44734],["S",45254],["N",45334],["S",45854],["N",45934],["S",46454],["N",46534],["N",47014],["S",47054],["S",47654],["N",47734],["S",48254],["N",48334],["S",48854],["N",48934],["S",49454],["N",49534],["N",49834],["S",50054],["N",50134],["S",50654],["N",50734],["N",51034],["S",51254],["N",51334],["S",51854],["N",51874],["N",52114],["S",52454],["N",52534],["S",52934],["N",53134],["S",53654],["N",53674],["N",53914],["S",54134],["N",54334],["N",54634],["S",54794],["N",54934],["N",55174],["S",55394],["N",55474],["S",55694],["N",55834],["S",55994],["N",56134],["S",56294],["N",56434],["S",56594],["N",56734],["S",56894],["N",57034],["S",57194],["N",57334],["S",57434],["N",57634],["S",57674],["S",57794],["N",57934],["S",58094],["N",58234],["S",58394],["N",58534],["S",58694],["N",58834],["S",58994],["N",59134],["S",59294],["N",59434],["S",59594],["N",59674],["S",59894],["N",59914],["N",60034],["S",60194],["N",60334],["S",60494],["N",60634],["S",60734],["N",60934],["S",61094],["N",61234],["S",61394],["N",61534],["S",61694],["N",61834],["S",61994],["N",62134],["S",62294],["N",62434],["S",62594],["N",62734],["S",62894],["N",62974],["S",63194],["N",63274],["S",63494],["N",63574],["S",63794],["N",63874],["S",64046],["N",64174],["S",64346],["N",64474],["S",64526],["N",64774],["S",64826],["N",65074],["S",65126],["N",65374],["S",65426],["S",65726],["S",65966],["N",66034],["S",66266],["N",66334],["S",66566],["S",66866],["N",66934],["S",67166],["S",67406],["N",67534],["S",67646],["S",68306],["N",68314],["S",68666],["N",68854],["S",69266],["N",69514],["S",69566],["S",69866],["N",69934],["S",70166],["S",70466],["N",70654],["N",71134],["S",71186],["S",71666],["N",71734],["S",72266],["N",72334],["S",72866],["N",72874],["S",73466],["N",73534],["S",74066],["N",74134],["S",74666],["N",74734],["S",75266],["N",75334],["S",75866],["N",75934],["S",76466],["N",76534],["S",77066],["N",77434],["S",77726],["N",78334],["S",78566],["S",79046],["N",79234],["S",79526],["S",79946],["N",80134],["S",80366],["N",81034],["S",81266],["N",81934],["S",82166],["N",82834],["S",83066],["N",83734],["S",83966],["N",84634],["S",84866],["N",85534],["S",85766],["N",86434],["S",86666],["N",87334],["S",87566],["N",88234],["S",88466],["N",89134],["S",89366],["S",90266],["S",91166],["S",92066],["S",92966]],"50":[["N",15159],["N",15459],["N",15999],["N",16599],["N",16959],["N",17199],["N",17559],["N",17799],["N",18099],["N",18459],["S",18681],["N",18699],["N",18939],["S",19161],["N",19239],["N",19539],["N",20139],["S",20181],["S",20481],["N",20799],["S",21081],["N",21339],["N",21579],["S",21707],["N",21999],["S",22007],["N",22299],["S",22367],["N",22599],["S",22667],["N",22899],["S",22907],["N",23199],["S",23207],["N",23499],["S",23507],["N",23799],["S",23807],["N",24099],["S",24107],["N",24399],["S",24407],["N",24699],["S",24707],["N",24999],["S",25007],["N",25299],["S",25307],["N",25599],["S",25607],["N",25899],["S",25907],["N",26199],["S",26207],["N",26499],["S",26507],["N",26799],["S",26807],["N",27099],["S",27107],["N",27399],["S",27407],["N",27699],["S",27707],["N",27999],["S",28007],["S",28247],["N",28299],["N",28599],["S",28607],["N",28899],["S",28907],["N",29199],["S",29207],["N",29499],["S",29507],["N",29799],["S",29807],["N",30099],["S",30107],["N",30399],["S",30407],["N",30699],["S",30707],["N",30999],["S",31007],["N",31299],["S",31307],["N",31599],["S",31607],["N",31899],["S",31907],["S",32207],["N",32499],["S",32507],["S",32807],["N",33099],["S",33167],["N",33399],["S",33467],["S",33767],["N",33999],["S",34067],["S",34367],["N",34599],["S",34667],["N",34899],["S",34967],["N",35199],["S",35267],["N",35559],["S",35567],["N",35799],["S",35807],["S",36107],["N",36159],["N",36399],["S",36407],["N",36759],["S",36767],["N",36999],["S",37067],["S",37367],["N",37599],["S",37967],["N",38199],["S",38567],["N",38679],["S",39167],["N",39399],["S",39767],["N",39999],["S",40367],["N",40599],["S",40967],["N",41199],["S",41567],["N",41799],["S",42167],["N",42399],["S",42767],["N",42999],["S",43367],["N",43599],["S",43967],["N",44199],["S",44327],["N",44799],["S",45167],["N",45399],["S",45767],["N",45999],["S",46367],["N",46599],["S",46967],["N",47079],["S",47567],["N",47799],["S",48167],["N",48399],["S",48767],["N",48999],["S",49367],["N",49599],["N",49899],["S",49967],["N",50199],["S",50567],["N",50799],["N",51099],["S",51167],["N",51399],["S",51767],["N",51939],["N",52179],["S",52367],["N",52599],["S",52847],["N",53199],["S",53567],["N",53739],["N",53979],["S",54047],["N",54399],["N",54699],["S",54707],["N",54999],["N",55239],["S",55307],["N",55539],["S",55607],["N",55899],["S",55907],["N",56199],["S",56207],["N",56499],["S",56507],["N",56799],["S",56807],["N",57099],["S",57107],["S",57347],["N",57399],["S",57587],["N",57699],["S",57707],["N",57999],["S",58007],["N",58299],["S",58307],["N",58599],["S",58607],["N",58899],["S",58907],["N",59199],["S",59207],["N",59499],["S",59507],["N",59739],["S",59807],["N",59979],["N",60099],["S",60107],["N",60399],["S",60407],["S",60647],["N",60699],["N",60999],["S",61007],["N",61299],["S",61307],["N",61599],["S",61607],["N",61899],["S",61907],["N",62199],["S",62207],["N",62499],["S",62507],["N",62799],["S",62807],["N",63039],["S",63107],["N",63339],["S",63407],["N",63639],["S",63707],["N",63939],["S",63981],["N",64239],["S",64281],["S",64461],["N",64539],["S",64761],["N",64839],["S",65061],["N",65139],["S",65361],["N",65439],["S",65661],["S",65901],["N",66099],["S",66201],["N",66399],["S",66501],["S",66801],["N",66999],["S",67101],["S",67341],["S",67581],["N",67599],["S",68241],["N",68379],["S",68601],["N",68919],["S",69201],["S",69501],["N",69579],["S",69801],["N",69999],["S",70101],["S",70401],["N",70719],["S",71121],["N",71199],["S",71601],["N",71799],["S",72201],["N",72399],["S",72801],["N",72939],["S",73401],["N",73599],["S",74001],["N",74199],["S",74601],["N",74799],["S",75201],["N",75399],["S",75801],["N",75999],["S",76401],["N",76599],["S",77001],["N",77499],["S",77661],["N",78399],["S",78501],["S",78981],["N",79299],["S",79461],["S",79881],["N",80199],["S",80301],["N",81099],["S",81201],["N",81999],["S",82101],["N",82899],["S",83001],["N",83799],["S",83901],["N",84699],["S",84801],["N",85599],["S",85701],["N",86499],["S",86601],["N",87399],["S",87501],["N",88299],["S",88401],["N",89199],["S",89301],["S",90201],["S",91101],["S",92001],["S",92901]]};
@@ -242,7 +325,9 @@ const PHRASES=(()=>{const f=['It should be clear.','All crossings are busy.','He
  'Expect a short wait.','Expect about a thirty second wait.','Expect about a one minute wait.','Expect a wait of over a minute.',
  'You get there in about thirty seconds.','You get there in about a minute.','You get there in about two minutes.','You get there in about three minutes.','You get there in about five minutes.','You get there in more than five minutes.'];
  for(const x of IDS)f.push(x+' Avenue should be clear.','Train due at '+x+' Avenue.','Turn at '+x+' Avenue.','Cross at '+x+' Avenue.',x+' Avenue has the shortest wait.',x+' Avenue has a train as you arrive.','Keep going to '+x+' Avenue.',x+' Avenue looks clear.',x+' Avenue is clear.',x+' Avenue also looks clear.','Right now '+x+' looks best.',x+' Avenue is behind you.',x+' Avenue has a train due when you get there.','Best is '+x+' Avenue.');
- return f;})();
+ f.push('Where are we going?','Home or work?','I will assume home.','Say Clearway, then work, to change it.','I will assume work.','Say Clearway, then home, to change it.','Heading to work.','Trains everywhere around then.','Change of plan.','Set your home and work in Places first.','You have arrived home.','You have arrived at work.','Trip ended.','Yes?','I have not picked a crossing yet.','Voice questions are not available in this browser.','Just a short wait.','About thirty seconds.','About a minute.','Over a minute.');
+ for(const x of IDS){f.push('Your usual '+x+' looks clear.','Take '+x+' Avenue today.',x+' will have a train.','Take '+x+' Avenue.',x+' is the shortest wait.',x+' Avenue, you are clear.','Sorry, the train beats us at '+x+' today.','I picked '+x+' Avenue because it is your usual crossing and it looks clear.','I picked '+x+' Avenue because it looks clear.','I picked '+x+' Avenue because it has the shortest wait.');for(const y of IDS)if(y!==x)f.push('I picked '+x+' Avenue because '+y+' Avenue has a train when we get there.');}
+ return [...new Set(f)];})();
 const splitS=t=>t.split(/(?<=[.?!])\s+/).map(s=>s.trim()).filter(Boolean);
 let ac=null,pack={},packOn=store.get('packOn',true);
 function unlockAudio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const b=ac.createBuffer(1,1,22050);const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0);}catch(e){}}
@@ -257,6 +342,8 @@ function packStatus(){const n=packCount();$('packLine').textContent='Natural voi
 function playClips(list,after){let i=0;const next=()=>{if(i>=list.length){if(after)setTimeout(after,250);return;}const s=ac.createBufferSource();s.buffer=pack[list[i++]];s.connect(ac.destination);s.onended=()=>setTimeout(next,120);s.start(0);};next();}
 let curSrc=null;
 function say(t,after){
+  if(typeof spokenHook==='function')spokenHook(t);
+  if(typeof TRIP!=='undefined'&&TRIP&&TRIP.active){wSpeaking=true;wPause();const a0=after;let done=false;after=()=>{if(done)return;done=true;wSpeaking=false;if(a0)a0();else wResume();};setTimeout(after,15000);}
   const parts=splitS(t);
   if(packOn&&ac&&parts.length&&parts.every(p=>raw[p])){
     try{speechSynthesis.cancel();}catch(e){}
@@ -300,7 +387,7 @@ function listen(ms){
   try{rec.start();setTimeout(()=>{try{rec.stop();}catch(e){}},ms||6000);}catch(e){$('heard').textContent='Could not start the microphone.';}
 }
 function stateNow(){
-  if(timer&&lastState&&now().sec-lastState.t<15)return lastState;
+  if((timer||(typeof TRIP!=='undefined'&&TRIP&&TRIP.active))&&lastState&&now().sec-lastState.t<15)return lastState;
   const st=statusAll(timer&&t0!=null?plannedArr(t0):plannedArr(now().sec));return {st,best:pick(st),t:now().sec};
 }
 function waitP(w){return w<20?'Expect a short wait.':w<45?'Expect about a thirty second wait.':w<75?'Expect about a one minute wait.':'Expect a wait of over a minute.';}
@@ -465,6 +552,9 @@ const SCEN={
  pm:{name:'Going home at 4 PM, follow the advice',start:'16:00',mode:'home',policy:'follow',from:'W'},
  miss:{name:'Morning: miss the turn at 50, then U-turn',start:'7:41',mode:'work',policy:'miss',from:'N',
    ev:[{type:'prompt',at:150,text:'You missed 50 Ave. Clearway thinks it is behind you. Listen for what it says next.'}]},
+ tripWork:{name:'Voice trip to work (new flow)',start:'7:38',mode:'work',policy:'follow',from:'N',trip:'work',ev:[{type:'prompt',at:120,text:'Try saying: "Clearway, why?"'}]},
+ tripHome:{name:'Voice trip home at 4:25 PM, busiest time (new flow)',start:'16:25',mode:'home',policy:'follow',from:'W',trip:'home',ev:[{type:'prompt',at:60,text:'Try saying: "Clearway, is 58 clear?"'}]},
+ tripHomeRed:{name:'Voice trip home: red light, then the train wins (new flow)',start:'16:31',mode:'home',policy:'follow',from:'W',trip:'home',ev:[{type:'red',node:'E58',dur:70,note:'Red light on the east side for 70 s'},{type:'red',node:'E61',dur:70,note:'Red light on the east side for 70 s'}]},
  gauntlet:{name:'The Gauntlet: 6-lap rush-hour loop',start:'16:24',mode:'loop',policy:'loop',from:'Q',laps:6,
    ev:[{type:'prompt',lap:1,x:'61',dist:480,text:'Ask: "is 61 clear?"'},
        {type:'red',node:'M58',lap:2,dur:50,note:'Red light at Macleod and 58 for 50 s'},
@@ -476,7 +566,7 @@ const SCEN={
        {type:'crawl',lap:6,kmh:14,note:'Heavy traffic: 14 km/h all lap'},
        {type:'prompt',lap:6,x:'58',dist:480,text:'Ask: "how long?"'}]}};
 var SIM={on:false,run:false,t:0,wd:'Thu',speed:1,truth:true};
-let simTrips=[],simFreight=[],car=null,simLog=null,simRAF=null,simLastReal=0,simNextFix=0,simDrop=0,simJitter=0,simCrawl=0,simLap=0,simFired={},simDrawAt=0,simEndAt=null,simScen=null;
+let simPlacesBak=null,simTrips=[],simFreight=[],car=null,simLog=null,simRAF=null,simLastReal=0,simNextFix=0,simDrop=0,simJitter=0,simCrawl=0,simLap=0,simFired={},simDrawAt=0,simEndAt=null,simScen=null;
 function hm(s){const [h,m]=s.split(':').map(Number);return h*3600+m*60;}
 function simGate(x,t){for(const f of simFreight)if(f.x===x&&t>=f.a&&t<=f.b)return {freight:true};for(const r of simTrips){const s=r.t[x]+r.delay;if(t>=s-W_PRE&&t<=s+W_POST)return r;}return null;}
 function leg(a,b,kmh){const A=NODE[a],B=NODE[b];let x=null;if((a[0]==='M'&&b[0]==='E')||(a[0]==='E'&&b[0]==='M'))x=a.slice(1);return {a,b,A,B,len:sdist(A,B),kmh,x};}
@@ -495,6 +585,11 @@ function legsFrom(node){
     simLog.decisions.push({t:SIM.t,at:id+' Ave',choice:turn?'turn':'keep going',app:b?(b.c.id+' '+(b.ok?'clear':'train')):'no advice'});
     if(turn)return [leg('M'+id,'E'+id,40),leg('E'+id,'W',40)];
     return [leg('M'+id,'M'+order[i+1],55)];}
+  if(s.mode==='home'&&s.trip){
+    const ch=()=>{const b=lastState&&lastState.best;return b&&b.c.id==='58'?'58':'61';};
+    if(node==='W'){const id=ch();simLog.decisions.push({t:SIM.t,at:'leaving work',choice:'toward '+id,app:id});return [leg('W','E'+id,40)];}
+    if(node==='E58'||node==='E61'){const id=ch(),here=node.slice(1);simLog.decisions.push({t:SIM.t,at:here+' Ave (east side)',choice:id===here?'turn west':'go on to '+id,app:id});return id===here?[leg(node,'M'+id,40),leg('M'+id,'N',55)]:[leg(node,'E'+id,40)];}
+    return [];}
   if(s.mode==='home'){
     if(node==='W'){const b=lastState&&lastState.best;const id=b&&b.c.id==='58'?'58':'61';simLog.decisions.push({t:SIM.t,at:'leaving work',choice:'via '+id,app:b?(b.c.id+' '+(b.ok?'clear':'train')):'no advice'});return [leg('W','E'+id,40),leg('E'+id,'M'+id,40),leg('M'+id,'N',55)];}
     return [];}
@@ -531,7 +626,7 @@ function simEvents(pos){
 function simNote(text){if(text)simLog.notes.push({t:SIM.t,text});}
 function simBanner(text){simLog.prompts.push({t:SIM.t,text});$('simBanner').textContent=text;$('simBanner').style.display='block';try{if(ac){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=0.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+0.18);}}catch(e){}setTimeout(()=>{$('simBanner').style.display='none';},9000);}
 function simStep(dt){
-  if(car.holdUntil&&SIM.t<car.holdUntil){SIM.t+=dt;if(SIM.t>=simNextFix){simNextFix=SIM.t+1;const p=car.leg?simPos():NODE[simScen.from];try{onPos({coords:{latitude:p.lat,longitude:p.lon,speed:0}});}catch(e){}}return;}
+  if((car.holdUntil&&SIM.t<car.holdUntil)||(TRIP.active&&!TRIP.planned&&SIM.t<simLog.t0+120)){SIM.t+=dt;if(SIM.t>=simNextFix){simNextFix=SIM.t+1;const p=car.leg?simPos():NODE[simScen.from];try{(TRIP.active?tripPos:onPos)({coords:{latitude:p.lat,longitude:p.lon,speed:0}});}catch(e){simLog.notes.push({t:SIM.t,text:'Engine error: '+e.message});}}return;}
   if(car.done){if(simEndAt==null)simEndAt=SIM.t+5;if(SIM.t>=simEndAt)simFinish();SIM.t+=dt;return;}
   SIM.t+=dt;const L=car.leg;
   simEvents();
@@ -551,7 +646,7 @@ function simStep(dt){
   if(SIM.t>=simNextFix){simNextFix=SIM.t+1;
     if(SIM.t<simDrop){simLog.dropFixes++;}
     else{const p=simPos();const j=simJitter?(Math.random()*2-1)*simJitter:0,k=simJitter?(Math.random()*2-1)*simJitter:0;
-      try{onPos({coords:{latitude:p.lat+j/M_LAT,longitude:p.lon+k/M_LON,speed:simJitter?null:car.v}});}catch(e){simLog.notes.push({t:SIM.t,text:'Engine error: '+e.message});}}}}
+      try{(TRIP.active?tripPos:onPos)({coords:{latitude:p.lat+j/M_LAT,longitude:p.lon+k/M_LON,speed:simJitter?null:car.v}});}catch(e){simLog.notes.push({t:SIM.t,text:'Engine error: '+e.message});}}}}
 function simPass(x){const ap=car.approach||{calls:[]};const stopped=car.stopSec>=2;
   simLog.passes.push({x,t:SIM.t,lap:simScen.policy==='loop'?simLap:null,pred:ap.pred||'none',stopped,stopSec:Math.round(car.stopSec),why:stopped?car.gateWhy:'',calls:simLog.calls.filter(c=>c.x===x&&c.t>=ap.start-90&&c.t<=SIM.t)});
   car.gateWhy=null;}
@@ -591,7 +686,7 @@ function haxFlags(){
   const L=simLog,flags=[];const add=(t,kind,text)=>flags.push({t,kind,text});
   for(const p of L.passes){const c=p.calls;
     if(!c.length)add(p.t,'Silent','No call before crossing '+p.x+' Ave');
-    else{const last=c.at(-1),lead=Math.round(p.t-last.t);
+    else{const last=c.at(-1),lead=Math.round(p.t-last.t-(p.stopSec||0));
       if(lead<12)add(last.t,'Late call','Call about '+p.x+' came only '+lead+' s before the crossing');
       if(lead>75)add(last.t,'Early call','Call about '+p.x+' came '+lead+' s before the crossing, easy to forget');
       for(let i=1;i<c.length;i++)if(c[i].v!==c[i-1].v)add(c[i].t,'Changed its mind','Said '+c[i-1].v+', then '+c[i].v+' about '+p.x);
@@ -603,6 +698,8 @@ function haxFlags(){
   return flags.sort((a,b)=>a.t-b.t);}
 function simFinish(){
   if(!SIM.run&&simLog.done)return;SIM.run=false;simLog.done=true;
+  if(TRIP&&TRIP.active){TRIP.active=false;try{wPause();}catch(e){}jLog('world','Simulation ended');jSave();}
+  if(simPlacesBak){places=simPlacesBak;simPlacesBak=null;}
   const L=simLog,F=haxFlags();const scored=L.passes.filter(p=>p.calls.length);const right=scored.filter(p=>{const v=p.calls.at(-1).v;return (v==='clear')!==p.stopped;}).length;
   const kinds={};F.forEach(f=>kinds[f.kind]=(kinds[f.kind]||0)+1);
   const lines=[];lines.push('CLEARWAY SIMULATION · '+simScen.name);lines.push('Sim time '+fmt(L.t0)+' to '+fmt(SIM.t)+' · '+L.passes.length+' crossings · '+L.calls.length+' spoken calls');
@@ -625,6 +722,12 @@ async function simStart(){
   simLog={t0:SIM.t,calls:[],passes:[],notes:[],prompts:[],decisions:[],dropFixes:0,done:false};
   car={leg:null,queue:[],s:0,v:0,done:false,stopSec:0};
   autoMode=false;testView=false;live=null;
+  if(simScen.trip){simPlacesBak=places;places={home:NODE.N,work:NODE.W};$('tSimSlot').appendChild($('simPanel'));$('tEnd').textContent='End simulation';
+    $('simPanel').style.display='block';$('simReport').style.display='none';
+    car.holdUntil=SIM.t+4;if(simScen.from==='W'){car.leg=leg('W','W',5);car.leg.len=0.01;car.queue=[];}else nextLegOrEnd();
+    simLastReal=0;if(!simRAF)simRAF=requestAnimationFrame(simFrame);
+    await tripStart({auto:simScen.trip});return;}
+  $('drive').insertBefore($('simPanel'),$('drive').firstChild);
   if(simScen.mode==='loop'){setMode('home',false);await startLoop();}
   else{setMode(simScen.mode,false);await start(false);}
   $('simPanel').style.display='block';$('simReport').style.display='none';
@@ -641,8 +744,187 @@ $('simCopy').onclick=()=>{try{navigator.clipboard.writeText(simLog.report||'');$
 $('simScen').innerHTML=Object.entries(SCEN).map(([k,s])=>'<option value="'+k+'"'+(k==='gauntlet'?' selected':'')+'>'+s.name+'</option>').join('');
 $('simSpeedSel').value=store.get('simSpeed','1');$('simSpeedSel').onchange=e=>store.set('simSpeed',e.target.value);
 
+/* ================= TRIP: voice-first flow ================= */
+var TRIP={active:false};var spokenHook=null;
+const WAKE=/\b(hey\s+)?(clear\s?way|clearway|clear\s?weigh|clare\s?way|clearwater)\b/i;
+let places=store.get('places',{}),prefs=Object.assign({work:'61',home:'58',wake:true,minW:12,minH:3},store.get('prefs',{}));
+function savePrefs(){store.set('prefs',prefs);}
+function show(id){['hScreen','tScreen','mScreen','pScreen','sScreen','jScreen'].forEach(s=>$(s).style.display=s===id?'flex':'none');$('app').style.display='block';$('lab').style.display='none';}
+function openLab(){$('app').style.display='none';$('lab').style.display='block';}
+function homeStatus(){const h=places.home,w=places.work;$('hStatus').textContent=(h&&w)?'Say where you are going after you tap.':'Set home and work in the menu first.';}
+function placeText(p){return p?p.lat.toFixed(4)+', '+p.lon.toFixed(4):'Not set';}
+function renderPlaces(){$('pHome').textContent=placeText(places.home);$('pWork').textContent=placeText(places.work);}
+function setPlace(k){$('pMsg').textContent='Finding you…';try{navigator.geolocation.getCurrentPosition(p=>{places[k]={lat:p.coords.latitude,lon:p.coords.longitude};store.set('places',places);renderPlaces();homeStatus();$('pMsg').textContent=(k==='home'?'Home':'Work')+' saved.';},()=>{$('pMsg').textContent='Location is blocked. Allow it for this site in Settings.';},{enableHighAccuracy:true,timeout:15000});}catch(e){$('pMsg').textContent='No location on this device.';}}
+/* ---------- journal ---------- */
+function jLog(kind,text){if(!TRIP.journal)return;TRIP.journal.events.push({t:now().sec,kind,text});}
+function jSave(){if(!TRIP.journal)return;const l=store.get('trips',[]);const i=l.findIndex(x=>x.id===TRIP.journal.id);if(i>=0)l[i]=TRIP.journal;else l.unshift(TRIP.journal);store.set('trips',l.slice(0,100));}
+function jRender(){const l=store.get('trips',[]);$('jDetail').style.display='none';$('jList').style.display='flex';
+  $('jList').innerHTML=l.length?l.map((x,i)=>'<button class="row" data-trip="'+i+'">'+(x.to==='home'?'Home':'Work')+' · '+x.date+'<span>'+x.summary.replace(/</g,'&lt;')+'</span></button>').join(''):'<p class="hint">No trips yet. Every trip is written up here: what Clearway heard, what it worked out, what it said, and what happened.</p>';
+  [...document.querySelectorAll('[data-trip]')].forEach(b=>b.onclick=()=>{const x=l[+b.dataset.trip];$('jText').textContent=jText(x);$('jList').style.display='none';$('jDetail').style.display='block';});}
+function jText(x){return 'Trip to '+(x.to==='home'?'home':'work')+' · '+x.date+'\n'+x.summary+'\n\n'+x.events.map(e=>fmt(e.t,1)+'  '+({heard:'Heard',said:'Said',think:'Worked out',decide:'Decided',world:'Noticed',outcome:'Outcome'}[e.kind]||e.kind)+': '+e.text).join('\n');}
+/* ---------- speaking + listening ---------- */
+let wrec=null,wSpeaking=false,wAwaitUntil=0,wExpect=null,wRestartT=null;
+function tSay(text,opts){opts=opts||{};jLog('said',text);$('tSaid').textContent=text;
+  if(SIM&&SIM.on&&simLog&&!simLog.done&&opts.call){simLog.calls.push({t:SIM.t,text,x:opts.x||'',v:opts.v||'clear'});}
+  if(muted&&opts.call){if(opts.after)opts.after();return;}
+  say(text,opts.after);}
+function wPause(){try{if(wrec){wrec.onend=null;wrec.abort();}}catch(e){}wrec=null;}
+function wResume(){clearTimeout(wRestartT);if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>now().sec))return;wRestartT=setTimeout(wListen,250);}
+function micLine(){$('tMic').textContent=!SR?'Tap the screen to talk.':(wExpect?'Listening for your answer…':(wAwaitUntil>now().sec?'Listening…':(prefs.wake?'Say “Clearway” to ask, or tap the screen.':'Tap the screen to talk.')));}
+function wListen(){
+  if(!TRIP.active||wSpeaking||!SR)return micLine();
+  wPause();try{wrec=new SR();}catch(e){wrec=null;return micLine();}
+  wrec.lang='en-US';wrec.interimResults=false;wrec.maxAlternatives=3;wrec.continuous=!wExpect;
+  wrec.onresult=e=>{const r=e.results[e.results.length-1];if(!r)return;const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);heard(alts);};
+  wrec.onerror=e=>{if(e.error==='not-allowed'){prefs.wake=false;$('tMic').textContent='Microphone blocked. Tap the screen to talk once it is allowed.';}};
+  wrec.onend=()=>{wrec=null;if(TRIP.active&&!wSpeaking)wResume();};
+  try{wrec.start();}catch(e){}micLine();}
+function heard(alts){
+  const raw=alts[0]||'';const all=alts.join(' | ');
+  if(wExpect){jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(all);return;}
+  const m=all.match(WAKE);
+  if(wAwaitUntil>now().sec){wAwaitUntil=0;jLog('heard','"'+raw+'"');tCommand(all);return;}
+  if(!m)return;
+  jLog('heard','"'+raw+'"');
+  const after=raw.split(WAKE).pop().replace(/^[\s,.!?]+/,'');
+  if(after&&after.split(/\s+/).length>=1&&!/^(hey|ok|okay)$/i.test(after))tCommand(after+' | '+all);
+  else{wAwaitUntil=now().sec+7;tSay('Yes?',{after:()=>{wResume();}});}}
+function askOnce(question,cb){wExpect=cb;TRIP.expDeadline=null;tSay(question,{after:()=>{TRIP.expDeadline=now().sec+8;wResume();setTimeout(()=>{if(wExpect===cb){wExpect=null;cb('');}},8000);}});}
+function expireAsk(){if(wExpect&&TRIP.expDeadline!=null&&now().sec>=TRIP.expDeadline){const f=wExpect;wExpect=null;TRIP.expDeadline=null;f('');}}
+/* ---------- planning ---------- */
+const ORDER=['50','58','61'];
+function allowedIds(p){if(TRIP.to==='work')return ORDER.slice();const near50=p&&p.lat>51.005;return near50?ORDER.slice():['58','61'];}
+function tripEtas(p,v){const out={};const t=now().sec;const allowed=allowedIds(p);
+  for(const c of X){if(!allowed.includes(c.id))continue;
+    if(TRIP.committed&&c.id!==TRIP.choice)continue;
+    if(!p){out[c.id]=t+(TRIP.to==='home'?prefs.minH:prefs.minW)*60+(TRIP.to==='home'?0:c.off);continue;}
+    const dy=(p.lat-c.lat)*M_LAT,dx=Math.abs(p.lon-c.lon)*M_LON;
+    if(TRIP.to==='work'&&dy<-60&&c.id!==TRIP.onAve)continue;
+    const road=TRIP.to==='work'?Math.max(dy,0)+dx:Math.abs(dy)+dx;
+    let eta;
+    if(road>4000)eta=(TRIP.to==='home'?prefs.minH:prefs.minW)*60+(TRIP.to==='home'?0:c.off);
+    else{const cruise=(v!=null&&v>=5)?v:(road>800?13:9);eta=road/cruise+10;}
+    if(live&&t-live.at<60&&live.d[c.id]!=null&&live.road[c.id]>30)eta=live.d[c.id]*Math.min(1.5,road/live.road[c.id]);
+    out[c.id]=t+eta;}
+  return out;}
+function blockM(id,t,m){for(const [d,s] of T[id]){if(t>=s-PRE-m&&t<=s+POST+m)return {d,s,wait:Math.max(0,Math.round(s+POST-t))};}return null}
+function waitS(w){return w<20?'Just a short wait.':w<45?'About thirty seconds.':w<75?'About a minute.':'Over a minute.';}
+function judge(arr,m){m=m==null?15:m;return Object.keys(arr).map(id=>{const a=arr[id];const b=blockM(id,a,m);return {c:X.find(x=>x.id===id),id,arr:a,b,ok:!b};}).sort((a,b)=>ORDER.indexOf(a.id)-ORDER.indexOf(b.id));}
+function choose(st){const pref=TRIP.to==='work'?prefs.work:prefs.home;const P=st.find(s=>s.id===pref);if(P&&P.ok)return P;const clear=st.filter(s=>s.ok).sort((a,b)=>a.arr-b.arr);if(clear.length)return clear[0];return st.slice().sort((a,b)=>(a.b.wait+a.arr)-(b.b.wait+b.arr))[0]||null;}
+function why(st){return st.map(s=>s.id+' Ave ~'+fmt(s.arr,1)+': '+(s.ok?'clear'+(nextAfter(s.id,s.arr)!=null?' (next train '+nextAfter(s.id,s.arr)+' s later)':''):'train ('+(s.b.d==='N'?'northbound':'southbound')+' '+fmt(s.b.s,1)+', ~'+s.b.wait+' s wait)')).join(' · ');}
+function setLastState(st,pick_){lastState={st:st.map(s=>({c:s.c,arr:s.arr,b:s.b,ok:s.ok})),best:pick_?{c:pick_.c,arr:pick_.arr,b:pick_.b,ok:pick_.ok}:null,t:now().sec};}
+function showAdvice(s,extra){if(!s){$('tBig').textContent='…';$('tSub').textContent='';$('tScreen').className='scr';return;}
+  $('tBig').textContent=s.id+' Ave';$('tSub').textContent=extra||(s.ok?'clear':'train · ~'+s.b.wait+' s');$('tScreen').className='scr '+(s.ok?'go':'stop');}
+function plan(first){
+  const st=judge(tripEtas(TRIP.pos,TRIP.v));if(!st.length)return;const c=choose(st);const pref=TRIP.to==='work'?prefs.work:prefs.home;const P=st.find(s=>s.id===pref);
+  TRIP.choice=c.id;TRIP.choiceSince=now().sec;setLastState(st,c);showAdvice(c);
+  jLog('think',why(st));
+  let line=(TRIP.to==='home'?'Heading home. ':'Heading to work. ');
+  if(c.id===pref&&c.ok){line+='Your usual '+pref+' looks clear.';TRIP.reason='I picked '+pref+' Avenue because it is your usual crossing and it looks clear.';}
+  else if(c.ok&&P){line+='Take '+c.id+' Avenue today. '+pref+' will have a train.';TRIP.reason='I picked '+c.id+' Avenue because '+pref+' Avenue has a train when we get there.';}
+  else if(c.ok){line+='Take '+c.id+' Avenue.';TRIP.reason='I picked '+c.id+' Avenue because it looks clear.';}
+  else{line+='Trains everywhere around then. '+c.id+' is the shortest wait.';TRIP.reason='I picked '+c.id+' Avenue because it has the shortest wait.';}
+  jLog('decide',c.id+' Ave · '+(c.ok?'clear':'train, ~'+c.b.wait+' s')+(first?' (plan at start)':''));
+  TRIP.lastOk=c.ok;tSay(line,{call:true,x:c.id,v:c.ok?'clear':'train'});}
+/* ---------- the drive ---------- */
+function tripPos(pos){
+  if(!TRIP.active)return;const p={lat:pos.coords.latitude,lon:pos.coords.longitude};const t=now().sec;
+  const prev=TRIP.pos;const dt=TRIP.lastFix!=null?Math.min(10,Math.max(0,t-TRIP.lastFix)):0;TRIP.lastFix=t;
+  let v=pos.coords.speed;if(!(v!=null&&v>=0))v=prev&&dt>0?Math.hypot((p.lat-prev.lat)*M_LAT,(p.lon-prev.lon)*M_LON)/dt:null;
+  TRIP.pos=p;TRIP.v=v;last=p;expireAsk();
+  if(!TRIP.planned){if(TRIP.to){TRIP.planned=true;plan(true);}return;}
+  const dest=TRIP.to==='home'?places.home:places.work;
+  if(dest&&Math.hypot((p.lat-dest.lat)*M_LAT,(p.lon-dest.lon)*M_LON)<150&&(TRIP.crossed||TRIP.pastAll)){return arrive();}
+  // which avenue are we on?
+  if(!TRIP.onAve&&prev){for(const c of X){const dy=(p.lat-c.lat)*M_LAT,dx=Math.abs(p.lon-c.lon)*M_LON,pdx=Math.abs(prev.lon-c.lon)*M_LON;if(Math.abs(dy)<70&&dx<500&&dx<pdx-3){TRIP.onAve=c.id;break;}}
+    if(TRIP.onAve){jLog('world','On '+TRIP.onAve+' Ave');if(TRIP.onAve!==TRIP.choice){jLog('decide','You took '+TRIP.onAve+' Ave instead of '+TRIP.choice+' Ave');TRIP.choice=TRIP.onAve;}commit('on the avenue');}}
+  const st=judge(tripEtas(p,v));const mine=st.find(s=>s.id===TRIP.choice);
+  if(!mine){if(!TRIP.committed&&st.length){const c=choose(st);TRIP.choice=c.id;jLog('decide','Moved past it; now '+c.id+' Ave');showAdvice(c);}setLastState(st,null);return;}
+  setLastState(st,mine);
+  // crossing + stop detection
+  const d=Math.hypot((p.lat-mine.c.lat)*M_LAT,(p.lon-mine.c.lon)*M_LON);
+  if(TRIP.committed&&!TRIP.crossed){if(d<120&&v!=null&&v<1.5)TRIP.stopSec+=dt;TRIP.minD=Math.min(TRIP.minD,d);if(TRIP.minD<45&&d>TRIP.minD+30){TRIP.crossed=true;outcome();}}
+  if(TRIP.committed)return;
+  if(mine.arr-t<45)return commit('less than 45 s away');
+  // stick with the plan unless it clearly stops working
+  if(!mine.ok){TRIP.badSince=TRIP.badSince||t;}else TRIP.badSince=null;
+  const alt=st.filter(s=>s.id!==TRIP.choice&&s.ok).sort((a,b)=>a.arr-b.arr)[0];
+  if(TRIP.badSince&&t-TRIP.badSince>=8&&alt&&TRIP.reroutes<2&&t-TRIP.choiceSince>=30){
+    TRIP.altSince=TRIP.altSince&&TRIP.altId===alt.id?TRIP.altSince:t;TRIP.altId=alt.id;
+    if(t-TRIP.altSince>=8){const old=TRIP.choice;TRIP.choice=alt.id;TRIP.choiceSince=t;TRIP.reroutes++;TRIP.badSince=null;TRIP.altSince=null;
+      jLog('think',why(st));jLog('decide','Switched from '+old+' Ave to '+alt.id+' Ave');
+      TRIP.reason='I picked '+alt.id+' Avenue because '+old+' Avenue has a train when we get there.';
+      showAdvice(alt);tSay('Change of plan. Take '+alt.id+' Avenue.',{call:true,x:alt.id,v:'clear'});}}
+  else if(!alt)TRIP.altSince=null;
+  showAdvice(mine);}
+function commit(why_){if(TRIP.committed)return;TRIP.committed=true;TRIP.stopSec=0;TRIP.minD=1e9;
+  const st=judge(tripEtas(TRIP.pos,TRIP.v),5);const mine=st.find(s=>s.id===TRIP.choice)||st[0];if(!mine)return;
+  jLog('think','Committed to '+mine.id+' Ave ('+why_+'). '+why(st.filter(s=>s.id===mine.id)));TRIP.final=mine.ok?'clear':'train';
+  showAdvice(mine);
+  if(mine.ok)tSay(mine.id+' Avenue, you are clear.',{call:true,x:mine.id,v:'clear'});
+  else tSay('Sorry, the train beats us at '+mine.id+' today. '+waitS(mine.b.wait),{call:true,x:mine.id,v:'train'});}
+function outcome(){const stopped=TRIP.stopSec>=3;const right=(TRIP.final==='clear')!==stopped;
+  jLog('outcome',TRIP.choice+' Ave: '+(stopped?'stopped about '+Math.round(TRIP.stopSec)+' s':'went straight through')+' · prediction '+(right?'right':'wrong'));
+  TRIP.journal.summary=TRIP.choice+' Ave · said '+TRIP.final+' · '+(stopped?'stopped '+Math.round(TRIP.stopSec)+' s':'through')+' · '+(right?'right':'wrong');jSave();
+  $('tSub').textContent=stopped?'stopped':'through';}
+function arrive(){if(!TRIP.active||TRIP.arrived)return;TRIP.arrived=true;jLog('world','Arrived');tSay(TRIP.to==='home'?'You have arrived home.':'You have arrived at work.',{after:()=>endTrip(true)});}
+/* ---------- commands ---------- */
+function tCommand(text){const q=text.toLowerCase();
+  if(/\b(end|stop|cancel|finish)\b.*\btrip\b|\bwe('re| are) (here|done)\b/.test(q)){tSay('Trip ended.',{after:()=>endTrip(true)});return;}
+  if(/\bhome\b/.test(q)&&TRIP.to!=='home'&&!/\bwork\b/.test(q)){setDest('home','changed');return;}
+  if(/\b(work|office)\b/.test(q)&&TRIP.to!=='work'&&!/\bhome\b/.test(q)){setDest('work','changed');return;}
+  if(/\bwhy\b/.test(q)){tSay(TRIP.reason||'I have not picked a crossing yet.');return;}
+  if(/\b(quiet|mute|silence|stop talking)\b/.test(q)&&!/unmute/.test(q)){tSay('Okay, going quiet.');muted=true;return;}
+  if(/\b(unmute|talk again|speak again)\b/.test(q)){muted=false;tSay('Okay, I will speak the calls again.');return;}
+  const before=spokenHook;spokenHook=t=>{jLog('said',t);$('tSaid').textContent=t;};
+  try{answer(text);}finally{spokenHook=before;}
+  setTimeout(wResume,400);}
+function setDest(to,how){TRIP.to=to;TRIP.planned=false;TRIP.committed=false;TRIP.crossed=false;TRIP.onAve=null;TRIP.reroutes=0;TRIP.badSince=null;TRIP.altSince=null;
+  TRIP.journal.to=to;mode=to==='home'?'home':'work';near50=false;
+  $('tWhere').textContent=to==='home'?'Heading home':'Heading to work';jLog('decide','Destination: '+to+(how?' ('+how+')':''));
+  if(TRIP.pos){TRIP.planned=true;plan(true);}else tSay(to==='home'?'Heading home.':'Heading to work.');}
+function guessDest(){const p=TRIP.pos;if(p&&places.work&&Math.hypot((p.lat-places.work.lat)*M_LAT,(p.lon-places.work.lon)*M_LON)<600)return 'home';if(p&&places.home&&Math.hypot((p.lat-places.home.lat)*M_LAT,(p.lon-places.home.lon)*M_LON)<600)return 'work';return new Date().getHours()>=12?'home':'work';}
+function parseDest(a){const q=(a||'').toLowerCase();if(/\bhome\b|\bhouse\b/.test(q)&&!/\bwork\b/.test(q))return 'home';if(/\bwork\b|\boffice\b/.test(q)&&!/\bhome\b/.test(q))return 'work';return null;}
+/* ---------- start / end ---------- */
+async function tripStart(opts){opts=opts||{};
+  if(!places.home||!places.work){if(!(SIM&&SIM.on)){homeStatus();tSay('Set your home and work in Places first.');show('pScreen');renderPlaces();return;}}
+  unlockAudio();decodeAll();
+  TRIP={active:true,to:null,planned:false,committed:false,crossed:false,onAve:null,reroutes:0,pos:null,v:null,lastFix:null,stopSec:0,minD:1e9,choice:null,
+    journal:{id:Date.now(),date:new Date().toLocaleString('en-CA',{timeZone:'America/Edmonton',dateStyle:'medium',timeStyle:'short'}),to:null,summary:'In progress',events:[]}};
+  muted=false;live=null;show('tScreen');$('tWhere').textContent=' ';$('tSaid').textContent=' ';showAdvice(null);$('tBig').textContent='Where to?';
+  try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
+  if(!(SIM&&SIM.on)){try{if('geolocation' in navigator)TRIP.watch=navigator.geolocation.watchPosition(tripPos,()=>{jLog('world','No GPS: using your usual drive time');},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});}catch(e){}
+    TRIP.liveT=setInterval(async()=>{if(!TRIP.active||!TRIP.pos)return;const d=await matrix(TRIP.pos);if(d){const road={};X.forEach(c=>{const dy=(TRIP.pos.lat-c.lat)*M_LAT,dx=Math.abs(TRIP.pos.lon-c.lon)*M_LON;road[c.id]=TRIP.to==='work'?Math.max(dy,0)+dx:Math.abs(dy)+dx;});live={d,at:now().sec,road};}},20000);}
+  const ask=(n)=>askOnce(n===0?'Where are we going? Home or work?':'Sorry, I did not catch that. Home or work?',ans=>{
+    const d=parseDest(ans)||(opts.auto||null);
+    if(d)return setDest(d,'you said');
+    if(n===0)return ask(1);
+    const g=guessDest();jLog('decide','No clear answer; assumed '+g);tSay(g==='home'?'I will assume home. Say Clearway, then work, to change it.':'I will assume work. Say Clearway, then home, to change it.',{after:()=>setDest(g,'assumed')});});
+  ask(0);}
+function endTrip(done){if(!TRIP.active&&!done)return;TRIP.active=false;wPause();wExpect=null;try{if(TRIP.watch!=null)navigator.geolocation.clearWatch(TRIP.watch);}catch(e){}clearInterval(TRIP.liveT);try{wake&&wake.release()}catch(e){}
+  if(TRIP.journal){if(TRIP.journal.summary==='In progress')TRIP.journal.summary=TRIP.choice?TRIP.choice+' Ave · ended before the crossing':'Ended before planning';jLog('world','Trip ended');jSave();}
+  if(SIM&&SIM.on){if(!simLog.done)simFinish();return;}
+  show('hScreen');homeStatus();}
+/* ---------- wiring ---------- */
+$('startTrip').onclick=()=>tripStart();
+$('tEnd').onclick=()=>{if(SIM&&SIM.on){if(!simLog.done){simFinish();$('tEnd').textContent='Close and go back to the lab';return;}simStop();$('drive').insertBefore($('simPanel'),$('drive').firstChild);$('tEnd').textContent='End trip';openLab();end();testView=true;setMode(mode,false);testSummary();return;}endTrip(true);};
+$('tTap').onclick=()=>{if(!TRIP.active)return;unlockAudio();if(!SR){tSay('Voice questions are not available in this browser.');return;}try{speechSynthesis.cancel();}catch(e){}wSpeaking=false;wAwaitUntil=now().sec+7;wListen();};
+$('menuBtn').onclick=()=>show('mScreen');$('mClose').onclick=()=>show('hScreen');
+$('goTrips').onclick=()=>{jRender();show('jScreen');};$('goPlaces').onclick=()=>{renderPlaces();show('pScreen');};
+$('goSettings').onclick=()=>{$('prefWork').value=prefs.work;$('prefHome').value=prefs.home;$('prefWake').checked=!!prefs.wake;$('prefMinW').value=prefs.minW;$('prefMinH').value=prefs.minH;show('sScreen');};
+$('goLab').onclick=()=>{openLab();testView=true;setMode(mode,false);testSummary();};
+$('goVoice').onclick=()=>{openLab();testView=false;setMode(mode,false);};
+$('labBack').onclick=()=>{show('hScreen');homeStatus();};
+[...document.querySelectorAll('[data-back]')].forEach(b=>b.onclick=()=>show('mScreen'));
+$('jBack').onclick=jRender;$('jCopy').onclick=()=>{try{navigator.clipboard.writeText($('jText').textContent);$('jCopy').textContent='Copied';}catch(e){}};
+$('setHome').onclick=()=>setPlace('home');$('setWork').onclick=()=>setPlace('work');
+$('prefWork').onchange=e=>{prefs.work=e.target.value;savePrefs();};$('prefHome').onchange=e=>{prefs.home=e.target.value;savePrefs();};
+$('prefWake').onchange=e=>{prefs.wake=e.target.checked;savePrefs();};
+$('prefMinW').onchange=e=>{const v=+e.target.value;if(v>0){prefs.minW=v;savePrefs();}};$('prefMinH').onchange=e=>{const v=+e.target.value;if(v>0){prefs.minH=v;savePrefs();}};
+
 setMode(mode,false);
 render();setInterval(()=>{if($('plan').style.display!=='none')render();},5000);
+show('hScreen');homeStatus();
 }
 </script>
 </body>
