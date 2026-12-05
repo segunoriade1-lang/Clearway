@@ -983,6 +983,7 @@ body.driving{padding:0;overflow:hidden}
       <label class="row glass static">Usual crossing to work<select id="prefWork"><option value="50">50 Ave</option><option value="58">58 Ave</option><option value="61">61 Ave</option></select></label>
       <label class="row glass static">Usual crossing home<select id="prefHome"><option value="58">58 Ave</option><option value="61">61 Ave</option></select></label>
       <label class="row glass static inl">Answer to “Clearway” during trips<input type="checkbox" id="prefWake"></label>
+      <label class="row glass static inl">Open the mic while Clearway asks<input type="checkbox" id="prefMicEarly"></label>
       <label class="row glass static inl">Minutes to the tracks from home<input type="number" id="prefMinW" min="1" max="60"></label>
       <label class="row glass static inl">Minutes to the tracks from work<input type="number" id="prefMinH" min="1" max="30"></label>
       <button class="row glass" id="goVoice">Voice and live traffic setup<span>Natural voice pack, Mapbox token</span></button>
@@ -1245,8 +1246,8 @@ const PHRASES=(()=>{const f=['It should be clear.','All crossings are busy.','He
  'Expect a short wait.','Expect about a thirty second wait.','Expect about a one minute wait.','Expect a wait of over a minute.',
  'You get there in about thirty seconds.','You get there in about a minute.','You get there in about two minutes.','You get there in about three minutes.','You get there in about five minutes.','You get there in more than five minutes.'];
  for(const x of IDS)f.push(x+' Avenue should be clear.','Train due at '+x+' Avenue.','Turn at '+x+' Avenue.','Cross at '+x+' Avenue.',x+' Avenue has the shortest wait.',x+' Avenue has a train as you arrive.','Keep going to '+x+' Avenue.',x+' Avenue looks clear.',x+' Avenue is clear.',x+' Avenue also looks clear.','Right now '+x+' looks best.',x+' Avenue is behind you.',x+' Avenue has a train due when you get there.','Best is '+x+' Avenue.');
- f.push('Where are we going?','Home or work?','I will assume home.','Say Clearway, then work, to change it.','I will assume work.','Say Clearway, then home, to change it.','Heading to work.','Trains everywhere around then.','Change of plan.','Set your home and work in Places first.','You have arrived home.','You have arrived at work.','Trip ended.','Yes?','I have not picked a crossing yet.','Voice questions are not available in this browser.','Just a short wait.','About thirty seconds.','About a minute.','Over a minute.');
- for(const x of IDS){f.push('Your usual '+x+' looks clear.','Take '+x+' Avenue today.',x+' will have a train.','Take '+x+' Avenue.',x+' is the shortest wait.',x+' Avenue, you are clear.','Sorry, the train beats us at '+x+' today.','I picked '+x+' Avenue because it is your usual crossing and it looks clear.','I picked '+x+' Avenue because it looks clear.','I picked '+x+' Avenue because it has the shortest wait.');for(const y of IDS)if(y!==x)f.push('I picked '+x+' Avenue because '+y+' Avenue has a train when we get there.');}
+ f.push('Where are we going?','Home or work?','I will assume home.','Say Clearway, then work, to change it.','I will assume work.','Say Clearway, then home, to change it.','Heading to work.','Trains everywhere around then.','Change of plan.','Set your home and work in Places first.','You have arrived home.','You have arrived at work.','Trip ended.','Yes?','I have not picked a crossing yet.','Voice questions are not available in this browser.','Just a short wait.','About thirty seconds.','About a minute.','Over a minute.','Good news.');
+ for(const x of IDS){f.push('Your usual '+x+' looks clear.','Take '+x+' Avenue today.',x+' will have a train.','Take '+x+' Avenue.',x+' is the shortest wait.',x+' Avenue, you are clear.','Sorry, the train will beat us at '+x+' after all.',x+' looks clear now.','Sorry, the train beats us at '+x+' today.','I picked '+x+' Avenue because it is your usual crossing and it looks clear.','I picked '+x+' Avenue because it looks clear.','I picked '+x+' Avenue because it has the shortest wait.');for(const y of IDS)if(y!==x)f.push('I picked '+x+' Avenue because '+y+' Avenue has a train when we get there.');}
  return [...new Set(f)];})();
 const splitS=t=>t.split(/(?<=[.?!])\s+/).map(s=>s.trim()).filter(Boolean);
 let ac=null,pack={},packOn=store.get('packOn',true);
@@ -1263,7 +1264,7 @@ function playClips(list,after){let i=0;const next=()=>{if(i>=list.length){if(aft
 let curSrc=null;
 function say(t,after){
   if(typeof spokenHook==='function')spokenHook(t);
-  if(typeof TRIP!=='undefined'&&TRIP&&TRIP.active){wSpeaking=true;wPause();const a0=after;let done=false;after=()=>{if(done)return;done=true;wSpeaking=false;if(a0)a0();else wResume();};setTimeout(after,15000);}
+  if(typeof TRIP!=='undefined'&&TRIP&&TRIP.active){if(wExpect&&prefs.micEarly!==false&&SR){wAsking=true;const a0=after;let done=false;after=()=>{if(done)return;done=true;wAsking=false;if(a0)a0();};setTimeout(after,15000);if(!wrec)wListen();}else{wSpeaking=true;wPause();const a0=after;let done=false;after=()=>{if(done)return;done=true;wSpeaking=false;if(a0)a0();else wResume();};setTimeout(after,15000);}}
   const parts=splitS(t);
   if(packOn&&ac&&parts.length&&parts.every(p=>raw[p])){
     try{speechSynthesis.cancel();}catch(e){}
@@ -1665,7 +1666,8 @@ $('simScen').innerHTML=Object.entries(SCEN).map(([k,s])=>'<option value="'+k+'"'
 $('simSpeedSel').value=store.get('simSpeed','1');$('simSpeedSel').onchange=e=>store.set('simSpeed',e.target.value);
 
 /* ================= TRIP: voice-first flow ================= */
-var TRIP={active:false};var spokenHook=null;
+var TRIP={active:false};var wAsking=false;
+function isEcho(t){return /where are we going|home or work|or work|did not catch|i will assume|say clearway/i.test(t||'');}var spokenHook=null;
 const WAKE=/\b(hey\s+)?(clear\s?way|clearway|clear\s?weigh|clare\s?way|clearwater)\b/i;
 let places=store.get('places',{}),prefs=Object.assign({work:'61',home:'58',wake:true,minW:12,minH:3},store.get('prefs',{}));
 function savePrefs(){store.set('prefs',prefs);}
@@ -1689,19 +1691,21 @@ function tSay(text,opts){opts=opts||{};jLog('said',text);$('tSaid').textContent=
   if(muted&&(opts.call||(typeof DRIVE!=='undefined'&&DRIVE.on))){if(opts.after)opts.after();return;}
   say(text,opts.after);}
 function wPause(){try{if(wrec){wrec.onend=null;wrec.abort();}}catch(e){}wrec=null;}
-function wResume(){clearTimeout(wRestartT);if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>now().sec))return;wRestartT=setTimeout(wListen,250);}
-function micLine(){$('tMic').textContent=!SR?'Tap the screen to talk.':(wExpect?'Listening for your answer…':(wAwaitUntil>now().sec?'Listening…':(prefs.wake?'Say “Clearway” to ask, or tap the screen.':'Tap the screen to talk.')));}
+function wResume(){clearTimeout(wRestartT);if(wrec)return;if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>now().sec))return;wRestartT=setTimeout(wListen,250);}
+function micLine(){$('tMic').textContent=!SR?'Tap Talk to speak.':(wExpect?'Listening for your answer…':(wAwaitUntil>now().sec?'Listening…':(prefs.wake?'Say “Clearway” to ask, or tap the screen.':'Tap Talk to speak.')));}
 function wListen(){
   if(!TRIP.active||wSpeaking||!SR)return micLine();
   wPause();try{wrec=new SR();}catch(e){wrec=null;return micLine();}
-  wrec.lang='en-US';wrec.interimResults=false;wrec.maxAlternatives=3;wrec.continuous=!wExpect;
-  wrec.onresult=e=>{const r=e.results[e.results.length-1];if(!r)return;const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);heard(alts);};
+  wrec.lang='en-US';wrec.interimResults=!!wExpect;wrec.maxAlternatives=3;wrec.continuous=true;
+  wrec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++){const r=e.results[k];if(!r)continue;const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);
+    if(!r.isFinal){if(wExpect&&!wAsking&&!isEcho(alts[0])&&parseDest(alts[0])){heard(alts);}continue;}
+    heard(alts);}};
   wrec.onerror=e=>{if(e.error==='not-allowed'){prefs.wake=false;$('tMic').textContent='Microphone blocked. Tap the screen to talk once it is allowed.';}};
   wrec.onend=()=>{wrec=null;if(TRIP.active&&!wSpeaking)wResume();};
   try{wrec.start();}catch(e){}micLine();}
 function heard(alts){
   const raw=alts[0]||'';const all=alts.join(' | ');
-  if(wExpect){jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(all);return;}
+  if(wExpect){if(isEcho(raw)){jLog('heard','(my own voice, ignored)');return;}jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(all);return;}
   const m=all.match(WAKE);
   if(wAwaitUntil>now().sec){wAwaitUntil=0;jLog('heard','"'+raw+'"');tCommand(all);return;}
   if(!m)return;
@@ -1723,7 +1727,7 @@ function tripEtas(p,v){const out={};const t=now().sec;const allowed=allowedIds(p
     const road=TRIP.to==='work'?Math.max(dy,0)+dx:Math.abs(dy)+dx;
     let eta;
     if(road>4000)eta=(TRIP.to==='home'?prefs.minH:prefs.minW)*60+(TRIP.to==='home'?0:c.off);
-    else{const cruise=Math.max(v||0,road>800?13:11.5);eta=road/cruise+(TRIP.to==='work'?8:3);}
+    else{const cruise=Math.max(v||0,road>800?13:11.5);eta=road/cruise+(TRIP.onAve===c.id?0:(TRIP.to==='work'?8:3));}
     if(live&&t-live.at<60&&live.d[c.id]!=null&&live.road[c.id]>30)eta=live.d[c.id]*Math.min(1.5,road/live.road[c.id]);
     out[c.id]=t+eta;}
   return out;}
@@ -1764,6 +1768,11 @@ function tripPos(pos){
   // crossing + stop detection
   const d=Math.hypot((p.lat-mine.c.lat)*M_LAT,(p.lon-mine.c.lon)*M_LON);
   if(TRIP.committed&&!TRIP.crossed){if(d<120&&v!=null&&v<1.5)TRIP.stopSec+=dt;TRIP.minD=Math.min(TRIP.minD,d);if(TRIP.minD<45&&d>TRIP.minD+30){TRIP.crossed=true;outcome();}}
+  if(TRIP.committed&&!TRIP.crossed&&(TRIP.recheckN||0)<2&&(!TRIP.recheckAt||t-TRIP.recheckAt>25)&&mine.arr-t<22&&mine.arr-t>5){TRIP.recheckN=(TRIP.recheckN||0)+1;TRIP.recheckAt=t;const bT=blockM(mine.id,mine.arr,-12),bC=blockM(mine.id,mine.arr,5);const b=bT||bC,nv=bT?'train':(!bC?'clear':TRIP.final);
+    jLog('think','Rechecked close to the crossing. '+mine.id+' Ave ~'+fmt(mine.arr,1)+': '+(b?'train (~'+b.wait+' s wait)':'clear'));
+    if(nv!==TRIP.final){TRIP.final=nv;jLog('decide','Call changed to '+nv);showAdvice(mine);
+      if(b)tSay('Sorry, the train will beat us at '+mine.id+' after all. '+waitS(b.wait),{call:true,x:mine.id,v:'train'});
+      else tSay('Good news. '+mine.id+' looks clear now.',{call:true,x:mine.id,v:'clear'});}}
   if(TRIP.committed)return;
   // once you have turned toward the chosen crossing and away from the others, the plan is locked
   const dOf=id=>{const c=X.find(x=>x.id===id);return Math.hypot((p.lat-c.lat)*M_LAT,(p.lon-c.lon)*M_LON);};
@@ -1839,7 +1848,7 @@ $('tEnd').onclick=()=>{if(SIM&&SIM.on){if(!simLog.done){simFinish();$('tEnd').te
 $('tTap').onclick=()=>{if(!TRIP.active)return;unlockAudio();if(!SR){tSay('Voice questions are not available in this browser.');return;}try{speechSynthesis.cancel();}catch(e){}wSpeaking=false;wAwaitUntil=now().sec+7;wListen();};
 $('menuBtn').onclick=()=>show('mScreen');$('mClose').onclick=()=>show('hScreen');
 $('goTrips').onclick=()=>{jRender();show('jScreen');};$('goPlaces').onclick=()=>{renderPlaces();show('pScreen');};
-$('goSettings').onclick=()=>{$('prefWork').value=prefs.work;$('prefHome').value=prefs.home;$('prefWake').checked=!!prefs.wake;$('prefMinW').value=prefs.minW;$('prefMinH').value=prefs.minH;show('sScreen');};
+$('goSettings').onclick=()=>{$('prefWork').value=prefs.work;$('prefHome').value=prefs.home;$('prefWake').checked=!!prefs.wake;$('prefMicEarly').checked=prefs.micEarly!==false;$('prefMinW').value=prefs.minW;$('prefMinH').value=prefs.minH;show('sScreen');};
 $('goLab').onclick=()=>{openLab();testView=true;setMode(mode,false);testSummary();};
 $('goVoice').onclick=()=>{openLab();testView=false;setMode(mode,false);};
 $('labBack').onclick=()=>{show('hScreen');homeStatus();};
@@ -1850,6 +1859,8 @@ $('prefWork').onchange=e=>{prefs.work=e.target.value;savePrefs();};$('prefHome')
 $('prefWake').onchange=e=>{prefs.wake=e.target.checked;savePrefs();};
 $('prefMinW').onchange=e=>{const v=+e.target.value;if(v>0){prefs.minW=v;savePrefs();}};$('prefMinH').onchange=e=>{const v=+e.target.value;if(v>0){prefs.minH=v;savePrefs();}};
 window.__answer=a=>{if(wExpect){const f=wExpect;wExpect=null;f(a);}};
+
+$('prefMicEarly').onchange=e=>{prefs.micEarly=e.target.checked;savePrefs();};
 
 /* ---------- Places: set home / work from anywhere ---------- */
 let peKey='home',peMapObj=null,pePin=null,peCur=null;
@@ -1900,30 +1911,44 @@ const LAT0=51.001335244539284,LON0=-114.0712;
 const P=(lat,lon)=>({x:(lon-LON0)*M_LON,y:(lat-LAT0)*M_LAT});
 const LL=(x,y)=>({lat:LAT0+y/M_LAT,lon:LON0+x/M_LON});
 const XC={};X.forEach(c=>XC[c.id]=c);
-const EX=(-114.0590-LON0)*M_LON, yA={};X.forEach(c=>yA[c.id]=(c.lat-LAT0)*M_LAT);
-const WJy=(50.9995-LAT0)*M_LAT;
-const N={MN:{x:0,y:1120},S0:{x:0,y:yA['50']+30},M50:{x:0,y:yA['50']},M58:{x:0,y:yA['58']},M61:{x:0,y:yA['61']},MS:{x:0,y:-760},
-  EN:{x:EX,y:1040},E50:{x:EX,y:yA['50']},E58:{x:EX,y:yA['58']},WJ:{x:EX,y:WJy},E61:{x:EX,y:yA['61']},ES:{x:EX,y:-720},W:{x:EX+170,y:WJy}};
+const yA={};X.forEach(c=>yA[c.id]=(c.lat-LAT0)*M_LAT);
+// geometry traced from Google Maps (1 px = 1.79 m), anchored on the 58 Ave crossing
+const G=(px,py)=>({x:418.6+(px-578)*1.79,y:(505-py)*1.79});
+const N={MN:G(497,-10),M50:G(475,45),MK1:G(400,240),MK2:G(345,395),MK3:G(334,450),M58:G(333,505),M61:G(333,733),MS:G(333,860),
+  T50:G(900,45),E50e:G(1046,45),N3:G(900,-10),
+  C58:G(635,505),S2_58:G(787,505),T58:G(900,505),E58e:G(1046,505),
+  C61:G(635,733),S2_61:G(788,733),
+  C62:G(635,800),S2_62:G(788,800),W:G(812,800),T62:G(900,800),Cs:G(635,860)};
+['M50','T50','E50e'].forEach(k=>N[k].y=yA['50']);['M58','C58','S2_58','T58','E58e'].forEach(k=>N[k].y=yA['58']);['M61','C61','S2_61'].forEach(k=>N[k].y=yA['61']);
 X.forEach(c=>{N['X'+c.id]={x:P(c.lat,c.lon).x,y:yA[c.id]};});
+{const a=N.M50,b=N.MN,L=Math.hypot(b.x-a.x,b.y-a.y);N.S0={x:a.x+(b.x-a.x)*30/L,y:a.y+(b.y-a.y)*30/L};}
 // intersection control
-const SIG={M50:{cyc:86,NS:[0,52],EW:[58,80]},M58:{cyc:86,NS:[0,50],EW:[56,80]},M61:{cyc:86,NS:[0,48],EW:[54,80]},E61:{cyc:64,NS:[0,26],EW:[32,58]}};
-const STOP={E50:'EW',E58:'EW',WJ:'EW'};
+const SIG={M50:{cyc:86,NS:[0,52],EW:[58,80]},M58:{cyc:86,NS:[0,50],EW:[56,80]},M61:{cyc:86,NS:[0,48],EW:[54,80]},
+  C58:{cyc:70,NS:[0,26],EW:[32,64]},C61:{cyc:64,NS:[0,26],EW:[32,58]},T58:{cyc:64,NS:[0,24],EW:[30,58]}};
+const STOP={T50:'NS',S2_58:'NS',S2_61:'EW',S2_62:'EW',T62:'NS'};
 const GATE={X50:'50',X58:'58',X61:'61'};
-const ROADS=[['MN','S0','M50','M58','M61','MS'],['M50','X50','E50'],['M58','X58','E58'],['M61','X61','E61'],['EN','E50','E58','WJ','E61','ES'],['WJ','W']];
-const ADJ={};ROADS.forEach(r=>r.forEach((k,i)=>{ADJ[k]=ADJ[k]||new Set();if(i>0)ADJ[k].add(r[i-1]);if(i<r.length-1)ADJ[k].add(r[i+1]);}));
-const ROUTES=[[['MN','M50','M58','M61','MS'],.2],[['MS','M61','M58','M50','MN'],.2],
-  [['MN','M50','X50','E50','EN'],.02],[['EN','E50','X50','M50','MN'],.02],[['MN','M50','M58','X58','E58','EN'],.02],[['EN','E58','X58','M58','MS'],.02],
-  [['MS','M61','X61','E61','ES'],.025],[['ES','E61','X61','M61','MS'],.025],[['EN','E50','E58','WJ','E61','ES'],.02],[['ES','E61','WJ','E58','E50','EN'],.02]];
+const ROADS=[{t:'mac',n:['MN','S0','M50','MK1','MK2','MK3','M58','M61','MS']},
+  {t:'ave',n:['M50','X50','T50','E50e']},{t:'ave',n:['M58','X58','C58','S2_58','T58','E58e']},{t:'ave',n:['M61','X61','C61','S2_61']},
+  {t:'ave',n:['C58','C61','C62','Cs']},{t:'loc',n:['C62','S2_62','W','T62']},{t:'loc',n:['S2_58','S2_61','S2_62']},{t:'loc',n:['N3','T50','T58','T62']}];
+const ADJ={},STYPE={};ROADS.forEach(r=>r.n.forEach((k,i)=>{ADJ[k]=ADJ[k]||new Set();if(i>0){ADJ[k].add(r.n[i-1]);STYPE[k+'|'+r.n[i-1]]=STYPE[r.n[i-1]+'|'+k]=r.t;}if(i<r.n.length-1)ADJ[k].add(r.n[i+1]);}));
+const segT=(a,b)=>STYPE[a+'|'+b]||'ave';
+const MAC_N=['MN','M50','MK1','MK2','MK3','M58','M61','MS'],MAC_S=MAC_N.slice().reverse();
+const ROUTES=[[MAC_N,.2],[MAC_S,.2],
+  [['MN','M50','X50','T50','E50e'],.025],[['E50e','T50','X50','M50','MN'],.02],[['E50e','T50','X50','M50','MK1','MK2','MK3','M58','M61','MS'],.015],
+  [['MS','M61','M58','X58','C58','S2_58','T58','E58e'],.03],[['E58e','T58','S2_58','C58','X58','M58','MK3','MK2','MK1','M50','MN'],.03],
+  [['MS','M61','X61','C61','C62','Cs'],.025],[['Cs','C62','C61','X61','M61','MS'],.025],
+  [['Cs','C62','C61','C58','X58','M58','MK3','MK2','MK1','M50','MN'],.015],
+  [['N3','T50','T58','T62','S2_62','C62','Cs'],.015],[['Cs','C62','S2_62','T62','T58','T50','N3'],.015]];
 let rnd=Math.random;
 function seed(s){return ()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function axisOf(a,b){return Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?'EW':'NS';}
-function limitOf(a,b){if(a.x===0&&b.x===0)return 16.7;if(Math.abs(a.x-EX)<1&&Math.abs(b.x-EX)<1)return 11.1;if(a.x>EX+1||b.x>EX+1)return 6;return 13.9;}
+function limitOf(a,b){const t=segT(a,b);return t==='mac'?16.7:t==='ave'?13.9:11.1;}
 function sigState(n,ax,t){const s=SIG[n],ph=((t+(DRIVE.off[n]||0))%s.cyc+s.cyc)%s.cyc,[a,b]=s[ax];if(ph>=a&&ph<b)return 'G';if(ph>=b&&ph<b+4)return 'A';return 'R';}
 /* ---------- trains (truth, with real-world lateness) ---------- */
 let trains=[];
 function makeTrains(){trains=TRIPS.map((r,i)=>{const u=rnd();const late=u<.62?(rnd()*12-6):u<.9?(8+rnd()*18):(22+rnd()*30);return {dir:r[0],t:{'50':r[1],'58':r[2],'61':r[3]},late:Math.round(late)};});}
 function gateDown(id,t){for(const tr of trains){const s=tr.t[id]+tr.late;if(t>=s-35&&t<=s+30)return tr;}return null;}
-const TRK=(()=>{const a=N.X50,b=N.X58,c=N.X61;const kN=(a.x-b.x)/(a.y-b.y),kS=(c.x-b.x)/(c.y-b.y);return {n:{x:a.x+kN*(1180-a.y),y:1180},a,b,c,s:{x:c.x+kS*(-800-c.y),y:-800}};})();
+const TRK=(()=>{const a=N.X50,b=N.X58,c=N.X61;const kN=(a.x-b.x)/(a.y-b.y),kS=(c.x-b.x)/(c.y-b.y);return {n:{x:a.x+kN*(1010-a.y),y:1010},a,b,c,s:{x:c.x+kS*(-720-c.y),y:-720}};})();
 function trainPos(tr,t){const ids=['50','58','61'],pts=[TRK.a,TRK.b,TRK.c],ts=ids.map(i=>tr.t[i]+tr.late);
   const seg=(i,j)=>{const f=(t-ts[i])/(ts[j]-ts[i]);return {x:pts[i].x+(pts[j].x-pts[i].x)*f,y:pts[i].y+(pts[j].y-pts[i].y)*f};};
   if(tr.dir==='N'){if(t<ts[2])return seg(2,1);if(t<ts[1])return seg(2,1);return seg(1,0);}
@@ -1935,7 +1960,7 @@ function mk(nodes,o){const v=Object.assign({id:vid++,nodes:nodes.slice(),s:0,v:0
 function segAt(v,s){let i=1;while(i<v.cum.length-1&&v.cum[i]<s)i++;return i;}
 function pose(v,s){s=Math.max(0,Math.min(v.L,s));const i=segAt(v,s),a=v.pts[i-1],b=v.pts[i],L=v.cum[i]-v.cum[i-1]||1,f=(s-v.cum[i-1])/L;
   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,hx:(b.x-a.x)/L,hy:(b.y-a.y)/L,i};}
-function laneOf(v,i){const a=v.pts[i-1],b=v.pts[i];return (a.x===0&&b.x===0)?7:3.2;}
+function laneOf(v,i){return segT(v.nodes[i-1],v.nodes[i])==='mac'?7:3.2;}
 function idm(v,v0,gap,dv){const a=1.5,b=2.4,s0=2.2,T=1.3;let acc=a*(1-Math.pow(v/Math.max(v0,.1),4));if(gap!=null){const ss=s0+Math.max(0,v*T+v*dv/(2*Math.sqrt(a*b)));acc-=a*Math.pow(ss/Math.max(gap,.1),2);}return Math.max(acc,-7.5);}
 function controlGap(v,t,dt){let best=null;
   for(let k=1;k<v.nodes.length-1;k++){const n=v.nodes[k],sN=v.cum[k];if(sN<v.s-1)continue;if(sN-v.s>140)break;
@@ -1957,7 +1982,7 @@ function step(dt){const t=SIM.t;
     const c=controlGap(v,t,dt);v.block=c?c.why:null;v.blockNode=c?c.node:null;
     let gap=lead,dv=ldv;if(c&&(gap==null||c.gap<gap)){gap=c.gap;dv=v.v;}
     if(lead!=null&&(c==null||lead<=c.gap))v.block=v.block||'traffic';
-    const i=segAt(v,v.s),v0=Math.min(limitOf(v.pts[i-1],v.pts[i])*(v.drv||1),turnCap(v));
+    const i=segAt(v,v.s),v0=Math.min(limitOf(v.nodes[i-1],v.nodes[i])*(v.drv||1),turnCap(v));
     const acc=idm(v.v,v0,gap,dv);v.v=Math.max(0,v.v+acc*dt);v.s+=v.v*dt;});
   for(let i=V.length-1;i>=0;i--){if(V[i]!==me&&V[i].s>=V[i].L)V.splice(i,1);}
   // spawn
@@ -1970,9 +1995,10 @@ function decide(){if(!me||me.done)return;const pick=(TRIP&&TRIP.choice)||null;
   const near=n=>{const k=me.nodes.indexOf(n);return k>=0&&me.cum[k]-me.s<8;};
   const last=me.nodes.at(-1);
   if(DRIVE.dest==='work'){
-    if(last==='M50'&&near('M50')){const c=pick||'58';if(c==='50'){me.nodes.push('X50','E50','E58','WJ','W');log('Took 50 Ave, as Clearway said');}else{me.nodes.push('M58');}build(me);}
-    else if(last==='M58'&&near('M58')){const c=pick==='61'?'61':'58';if(c==='58'){me.nodes.push('X58','E58','WJ','W');}else me.nodes.push('M61','X61','E61','WJ','W');build(me);log('Took '+c+' Ave, as Clearway said');}}
-  else{if(last==='WJ'&&near('WJ')){const c=pick==='58'?'58':'61';if(c==='58')me.nodes.push('E58','X58','M58','M50','MN');else me.nodes.push('E61','X61','M61','M58','M50','MN');build(me);log('Took '+c+' Ave, as Clearway said');}}}
+    if(last==='M50'&&near('M50')){const c=pick||'58';if(c==='50'){me.nodes.push('X50','T50','T58','T62','W');log('Took 50 Ave, as Clearway said');}else me.nodes.push('MK1','MK2','MK3','M58');build(me);}
+    else if(last==='M58'&&near('M58')){const c=pick==='61'?'61':'58';if(c==='58')me.nodes.push('X58','C58','S2_58','T58','T62','W');else me.nodes.push('M61','X61','C61','S2_61','S2_62','W');build(me);log('Took '+c+' Ave, as Clearway said');}}
+  else{if(last==='S2_61'&&near('S2_61')){const c=pick==='58'?'58':'61';const up=['M58','MK3','MK2','MK1','M50','MN'];
+    if(c==='58')me.nodes.push('S2_58','C58','X58',...up);else me.nodes.push('C61','X61','M61',...up);build(me);log('Took '+c+' Ave, as Clearway said');}}}
 function log(s){DRIVE.cur&&DRIVE.cur.notes.push(fmt(SIM.t,1)+'  '+s);}
 /* ---------- loop manager ---------- */
 const HOME_END=LL(N.MN.x,N.MN.y),WORK=LL(N.W.x,N.W.y);
@@ -1981,7 +2007,7 @@ function destFor(t){return t<12*3600?'work':t>=16*3600?'home':null;}
 function warm(sec){me=null;const end=SIM.t+sec;while(SIM.t<end)step(.25);}
 function placeCar(t){const D=DRIVE;D.cur={i:D.i,t0:t,dest:D.dest,notes:[],gateWait:0,red:0,said:[],res:null};
   SIM.t=t-150;V=[];warm(150);SIM.t=t;
-  me=mk(D.dest==='work'?['S0','M50']:['W','WJ'],{ours:true,v:D.dest==='work'?12:0,hold:true});
+  me=mk(D.dest==='work'?['S0','M50']:['W','S2_62','S2_61'],{ours:true,v:D.dest==='work'?12:0,hold:true});
   if(D.dest==='work'){const p0=pose(me,0);V=V.filter(v=>{const p=pose(v,v.s);return !(Math.abs(p.x)<12&&Math.abs(p.y-p0.y)<45);});}
   V.push(me);D.trail=[];D.lastFix=-9;D.holdUntil=SIM.t+4;
   log('Left '+(D.dest==='work'?'Macleod, 30 m before 50 Ave':'work')+' at '+fmt(SIM.t,1));
@@ -1990,7 +2016,7 @@ function beginLoop(){const D=DRIVE,i=D.i;const ll=placeCar(D.times[i]);D.phase='
   tripStart({dest:D.dest,stay:true,pos:ll,how:'time of day',muted});D.holdUntil=SIM.t+4;}
 function beginLoopOld(){const D=DRIVE,i=D.i;
   SIM.t=D.times[i]-150;V=[];warm(150);SIM.t=D.times[i];
-  me=mk(D.dest==='work'?['S0','M50']:['W','WJ'],{ours:true,v:D.dest==='work'?12:0,hold:true});
+  me=mk(D.dest==='work'?['S0','M50']:['W','S2_62','S2_61'],{ours:true,v:D.dest==='work'?12:0,hold:true});
   if(D.dest==='work'){const p0=pose(me,0);V=V.filter(v=>{if(v===me)return true;const p=pose(v,v.s);return !(Math.abs(p.x)<12&&Math.abs(p.y-p0.y)<45);});}
   V.push(me);D.trail=[];D.phase='run';D.lastFix=-9;D.saidLen=0;
   const ll=LL(N[me.nodes[0]].x,N[me.nodes[0]].y);
@@ -2012,7 +2038,7 @@ function tick(dt){const D=DRIVE;if(D.phase!=='run')return;
   decide();step(dt);
   {const k=me.nodes.findIndex((n,i)=>n[0]==='X'&&me.cum[i]<=me.s&&!D.cur['x'+n]);if(k>=0){D.cur['x'+me.nodes[k]]=1;D.cur.crossAt=SIM.t;D.cur.crossX=me.nodes[k];}}
   if(me.block==='gate')D.cur.gateWait+=dt;else if(me.block==='light'&&me.v<.5)D.cur.red+=dt;
-  if(SIM.t-D.lastFix>=1){D.lastFix=SIM.t;fixToEngine();if(TRIP.final&&!D.cur.final)D.cur.final=TRIP.final;}
+  if(SIM.t-D.lastFix>=1){D.lastFix=SIM.t;fixToEngine();if(TRIP.final&&!D.cur.crossAt)D.cur.final=TRIP.final;}
   if(me.s>=me.L-1){if(!D.cur.arrivedAt){D.cur.arrivedAt=SIM.t;fixToEngine();}if(!TRIP.active||SIM.t-D.cur.arrivedAt>6)endLoop();}}
 DRIVE.headless=function(n){let k=0;while(DRIVE.phase!=='done'&&k<n){k++;if(DRIVE.phase==='run')tick(.1);else if(DRIVE.phase==='between'){next();}}};
 function next(){const D=DRIVE;D.i++;if(D.i>=D.loops){D.phase='done';finish();return;}beginLoop();}
@@ -2062,9 +2088,10 @@ function renderRes(){const D=DRIVE,box=$('dRes');if(!box)return;const r=D.result
 /* ---------- drawing ---------- */
 let cv,cx,W_,H_,sc,ox,oy,follow=window.innerWidth<760,camX=0,camY=0;
 function fit(){const r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);W_=r.width;H_=r.height;cv.width=W_*dpr;cv.height=H_*dpr;cx.setTransform(dpr,0,0,dpr,0,0);}
-function view(){const narrow=W_<760;let pt=0,pb=0;if(narrow&&!DRIVE.isLive){const a=$('dCall').getBoundingClientRect(),b=$('dDock').getBoundingClientRect();pt=a.bottom;pb=H_-b.top+($('dResBox').offsetHeight?$('dResBox').offsetHeight+8:0);}
+function view(){const narrow=W_<760;let pt=0,pb=0;if(DRIVE.isLive&&!narrow){const c=cv.getBoundingClientRect(),b=$('dDock').getBoundingClientRect();pt=60;pb=Math.max(0,c.bottom-b.top+8);}
+  if(narrow&&!DRIVE.isLive){const a=$('dCall').getBoundingClientRect(),b=$('dDock').getBoundingClientRect();pt=a.bottom;pb=H_-b.top+($('dResBox').offsetHeight?$('dResBox').offsetHeight+8:0);}
   const bh=Math.max(120,H_-pt-pb),cy=pt+bh/2;
-  const bx=[-170,EX+230],by=[-790,1170];let s=Math.min(W_/(bx[1]-bx[0]),bh/(by[1]-by[0]))*.94;let mx=(bx[0]+bx[1])/2,my=(by[0]+by[1])/2;
+  const bx=[-100,1280],by=[-680,990];let s=Math.min(W_/(bx[1]-bx[0]),bh/(by[1]-by[0]))*.94;let mx=(bx[0]+bx[1])/2,my=(by[0]+by[1])/2;
   if(follow&&me){const p=pose(me,me.s);s*=narrow?3:4.5;camX+=(p.x-camX)*.08;camY+=(p.y-camY)*.08;mx=camX;my=camY;}else{camX=mx;camY=my;}
   sc=s;ox=W_/2-mx*s;oy=cy+my*s;}
 const SX=x=>ox+x*sc,SY=y=>oy-y*sc;
@@ -2073,10 +2100,10 @@ function draw(){if(!cv)return;view();const g=cx;g.clearRect(0,0,W_,H_);
   // grid
   g.strokeStyle='rgba(7,9,12,.045)';g.lineWidth=1;const step_=100*sc;if(step_>14){for(let x=((ox%step_)+step_)%step_;x<W_;x+=step_){g.beginPath();g.moveTo(x,0);g.lineTo(x,H_);g.stroke();}for(let y=((oy%step_)+step_)%step_;y<H_;y+=step_){g.beginPath();g.moveTo(0,y);g.lineTo(W_,y);g.stroke();}}
   // roads
-  const rw=n=>n==='mac'?Math.max(24,30*sc):Math.max(13,13*sc);
-  ROADS.forEach(r=>{const mac=r[0]==='MN';g.lineCap='round';g.lineJoin='round';
+  const rw=n=>n==='mac'?Math.max(24,30*sc):n==='loc'?Math.max(10,10*sc):Math.max(13,14*sc);
+  ROADS.forEach(rd=>{const r=rd.n,mac=rd.t==='mac';g.lineCap='round';g.lineJoin='round';
     g.beginPath();r.forEach((k,i)=>{const p=N[k];i?g.lineTo(SX(p.x),SY(p.y)):g.moveTo(SX(p.x),SY(p.y));});
-    g.strokeStyle=C.roadEdge;g.lineWidth=rw(mac?'mac':'')+3;g.stroke();g.strokeStyle=C.road;g.lineWidth=rw(mac?'mac':'');g.stroke();
+    g.strokeStyle=C.roadEdge;g.lineWidth=rw(rd.t)+3;g.stroke();g.strokeStyle=C.road;g.lineWidth=rw(rd.t);g.stroke();
     g.setLineDash(mac?[]:[6,8]);g.strokeStyle=mac?C.med:C.lane;g.lineWidth=mac?1.6:1;g.stroke();g.setLineDash([]);});
   // tracks: ballast, ties, twin rails
   {const pts=[TRK.n,TRK.a,TRK.b,TRK.c,TRK.s];const path=()=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(SX(p.x),SY(p.y)):g.moveTo(SX(p.x),SY(p.y)));};
@@ -2101,7 +2128,7 @@ function draw(){if(!cv)return;view();const g=cx;g.clearRect(0,0,W_,H_);
   // trains
   trains.forEach(tr=>{const ts=tr.t['58']+tr.late;if(Math.abs(t-ts)>150)return;const a=trainPos(tr,t),b=trainPos(tr,t+(tr.dir==='N'?-5.5:-5.5));
     const L=Math.hypot(a.x-b.x,a.y-b.y)||1,ux=(a.x-b.x)/L,uy=(a.y-b.y)/L,len=Math.max(75,46/sc);const off=(tr.dir==='N'?1:-1)*Math.max(2.2,1.6*sc)/sc;
-    const hx=a.x+uy*off,hy=a.y-ux*off,tx=hx-ux*len,ty=hy-uy*len;g.lineCap='round';
+    const hx=a.x+uy*off,hy=a.y-ux*off,tx=hx-ux*len,ty=hy-uy*len;if(Math.max(hy,ty)>TRK.n.y+5||Math.min(hy,ty)<TRK.s.y-5)return;g.lineCap='round';
     g.save();g.shadowColor='rgba(225,37,27,.35)';g.shadowBlur=10;g.strokeStyle=C.train;g.lineWidth=Math.max(9,3.2*sc);g.beginPath();g.moveTo(SX(tx),SY(ty));g.lineTo(SX(hx),SY(hy));g.stroke();g.restore();
     g.setLineDash([Math.max(8,22*sc),2.5]);g.strokeStyle='rgba(255,244,230,.85)';g.lineWidth=2;g.beginPath();g.moveTo(SX(tx),SY(ty));g.lineTo(SX(hx),SY(hy));g.stroke();g.setLineDash([]);
     g.fillStyle='#07090C';g.beginPath();g.arc(SX(hx),SY(hy),2.2,0,7);g.fill();});
@@ -2109,21 +2136,28 @@ function draw(){if(!cv)return;view();const g=cx;g.clearRect(0,0,W_,H_);
   const D=DRIVE;if(me&&D.trail){g.lineCap='round';for(let i=1;i<D.trail.length;i++){const a=D.trail[i-1],b=D.trail[i];g.strokeStyle='rgba(7,9,12,'+(i/D.trail.length*.45)+')';g.lineWidth=3;g.beginPath();g.moveTo(SX(a.x),SY(a.y));g.lineTo(SX(b.x),SY(b.y));g.stroke();}}
   // vehicles
   const hues=['#9AA4B0','#7D8794','#B3BBC4','#5F6975'];
-  V.forEach(v=>{const p=pose(v,v.s),mac=v.pts[p.i-1].x===0&&v.pts[p.i].x===0,ln=Math.max(laneOf(v,p.i),(mac?rw('mac'):rw(''))/4/sc);
+  V.forEach(v=>{const p=pose(v,v.s),st_=segT(v.nodes[p.i-1],v.nodes[p.i]),ln=Math.max(laneOf(v,p.i),rw(st_)/4/sc);
     const x=SX(p.x+p.hy*ln),y=SY(p.y-p.hx*ln),ang=Math.atan2(-p.hy,p.hx);const l=Math.max(11,v.len*sc*1.1),w=Math.max(5.6,2*sc*1.1);
     g.save();g.translate(x,y);g.rotate(ang);
     if(v===me){const st=$('dCall').dataset.v,hc=st==='clear'?C.go:st==='train'?C.stop:'#07090C';const pul=.5+.5*Math.sin(performance.now()/260);g.globalAlpha=.14+.12*pul;g.fillStyle=hc;g.beginPath();g.arc(0,0,l*(1.5+.25*pul),0,7);g.fill();g.globalAlpha=1;g.strokeStyle=hc;g.lineWidth=1.5;g.beginPath();g.arc(0,0,l*1.15,0,7);g.stroke();g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=6;g.fillStyle='#07090C';rr(g,-l*.8,-w*.8,l*1.6,w*1.6,3.5);g.fill();g.shadowBlur=0;g.fillStyle='#FFFFFF';g.fillRect(l*.2,-w*.55,l*.28,w*1.1);}
     else{g.fillStyle=hues[v.hue||0];rr(g,-l/2,-w/2,l,w,2);g.fill();
       if(v.v<.5&&v.block){g.fillStyle='#FF2E12';g.fillRect(-l/2,-w/2+.6,1.4,1.4);g.fillRect(-l/2,w/2-2,1.4,1.4);}}
     g.restore();});
+  // Chinook station platforms
+  {const y1=-440,y2=-525,k=(TRK.s.x-TRK.c.x)/(TRK.s.y-TRK.c.y),xa=TRK.c.x+k*(y1-TRK.c.y),xb=TRK.c.x+k*(y2-TRK.c.y);g.strokeStyle='rgba(7,9,12,.22)';g.lineWidth=4;g.lineCap='butt';
+   [-1,1].forEach(o=>{const d=Math.max(14,11*sc)*o;g.beginPath();g.moveTo(SX(xa)+d,SY(y1));g.lineTo(SX(xb)+d,SY(y2));g.stroke();});}
   // labels
   g.fillStyle=C.mute;g.font='500 10px "JetBrains Mono",ui-monospace,monospace';g.textAlign='right';
-  X.forEach(c=>{g.fillText(c.id+' AVE',SX(-rw('mac')/2/sc)-6,SY(yA[c.id])+3.5);});
-  g.textAlign='left';g.fillText('CENTRE ST S (approx.)',SX(EX)+12,SY(980));
-  g.save();g.translate(SX(0)-rw('mac')/2-10,SY(330));g.rotate(-Math.PI/2);g.fillText('MACLEOD TRAIL',0,0);g.restore();
-  g.textAlign='center';g.fillStyle=C.ink;g.fillText('▲ DOWNTOWN / HOME',SX(0),SY(1120)-16);
-  const wp=N.W;g.save();g.fillStyle=C.ink;g.beginPath();g.arc(SX(wp.x),SY(wp.y),4,0,7);g.fill();g.restore();g.fillStyle=C.ink;g.textAlign='left';g.fillText('WORK',SX(wp.x)+8,SY(wp.y)+3.5);
-  g.fillStyle=C.mute;g.textAlign='left';g.fillText('CTRAIN · RED LINE',SX(TRK.n.x)+12,SY(1100));}
+  [['50','M50'],['58','M58'],['61','M61']].forEach(([a,n])=>g.fillText(a+' AVE',SX(N[n].x)-rw('mac')/2-8,SY(N[n].y)+3.5));
+  g.textAlign='left';g.fillText('62 AVE SE',SX(N.C62.x)+rw('ave')/2+6,SY(N.C62.y)-9);
+  const vlab=(t,x,y)=>{g.save();g.translate(SX(x),SY(y));g.rotate(-Math.PI/2);g.fillText(t,0,0);g.restore();};
+  g.textAlign='left';vlab('CENTRE ST S',N.C61.x-rw('ave')/2/sc-5/sc,-330);vlab('2 ST SE',N.S2_58.x-rw('loc')/2/sc-5/sc,-330);vlab('3 ST SE',N.T58.x-rw('loc')/2/sc-5/sc,150);
+  {const a=N.M50,b=N.MK2,ang=Math.atan2(-(b.y-a.y),b.x-a.x);g.save();g.translate(SX((a.x+b.x)/2)-rw('mac')/2-6,SY((a.y+b.y)/2));g.rotate(ang+Math.PI);g.textAlign='center';g.fillText('MACLEOD TRAIL',0,0);g.restore();}
+  g.textAlign='left';g.fillText('CHINOOK STN',SX(TRK.c.x)+Math.max(22,14*sc),SY(-482)+3);
+  g.textAlign='center';g.fillStyle=C.ink;g.fillText('▲ DOWNTOWN / HOME',SX(N.MN.x),SY(N.MN.y)-14);
+  const wp=N.W;g.save();g.fillStyle=C.ink;g.beginPath();g.moveTo(SX(wp.x),SY(wp.y)-4);g.arc(SX(wp.x),SY(wp.y)-13,6,Math.PI*.75,Math.PI*2.25);g.closePath();g.fill();g.fillStyle='#fff';g.beginPath();g.arc(SX(wp.x),SY(wp.y)-13,2.4,0,7);g.fill();g.restore();
+  g.fillStyle=C.ink;g.textAlign='left';g.fillText('WORK',SX(wp.x)+9,SY(wp.y)-10);
+  g.fillStyle=C.mute;g.textAlign='left';g.fillText('CTRAIN · RED LINE',SX(TRK.n.x)+12,SY(940));}
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 function oct(g,x,y,r){g.beginPath();for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;g.lineTo(x+r*Math.cos(a),y+r*Math.sin(a));}g.closePath();g.fillStyle='#D8303F';g.fill();g.strokeStyle='#fff';g.lineWidth=1;g.stroke();}
 /* ---------- HUD ---------- */
