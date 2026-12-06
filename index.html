@@ -918,6 +918,25 @@ body.driving{padding:0;overflow:hidden}
 .lDone{display:none!important}
 .drive.live.arrived .lDone{display:flex!important}
 .drive.live.arrived .lTalk{display:none!important}
+
+/* speech log */
+.sDbg{position:fixed;z-index:30;left:16px;bottom:96px;width:min(430px,calc(100vw - 32px));max-height:38vh;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
+  background:rgba(7,9,12,.9);color:#E9EEF3;box-shadow:0 24px 50px -18px rgba(7,9,12,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font:11.5px/1.45 var(--mono)}
+.sHead{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1)}
+.sHead b{font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:10.5px}
+.sHead #sState{flex:1;color:#8C97A4;font-size:10.5px}
+.sHead button{width:auto!important;min-height:26px!important;margin:0!important;padding:0 9px;border-radius:7px!important;background:rgba(255,255,255,.1)!important;color:#E9EEF3!important;font:500 10.5px var(--mono)!important}
+.sDot{width:8px;height:8px;border-radius:50%;background:#59636E}
+.sDbg.live .sDot{background:var(--stop);box-shadow:0 0 0 0 rgba(255,46,18,.6);animation:recp 1.2s infinite}
+@keyframes recp{70%{box-shadow:0 0 0 7px rgba(255,46,18,0)}100%{box-shadow:0 0 0 0 rgba(255,46,18,0)}}
+.sLog{overflow:auto;padding:6px 10px 10px}
+.sl{display:grid;grid-template-columns:auto 62px 1fr;gap:8px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.05)}
+.sl i{font-style:normal;color:#66717D}.sl b{font-weight:600;text-transform:uppercase;font-size:10px;padding-top:1px}
+.sl-mic b{color:#8C97A4}.sl-partial b{color:#9EC9FF}.sl-final b{color:#00E676}.sl-action b{color:#FFD54F}.sl-error b{color:#FF6E5A}.sl-ask b{color:#C7A6FF}.sl-intent b{color:#7FE3E8}
+.sl-final span{color:#fff;font-weight:600}.sl-partial span{color:#B9C4D0}
+.sDbg.min .sLog{display:none}.sDbg.min{max-height:none}
+.drive.live~.sDbg,body.driving .sDbg{left:16px;bottom:92px}
+@media (max-width:760px){.sDbg{left:10px;right:10px;width:auto;top:calc(max(10px,env(safe-area-inset-top)) + 62px);bottom:auto;max-height:24dvh}}
 </style>
 </head>
 <body>
@@ -984,6 +1003,7 @@ body.driving{padding:0;overflow:hidden}
       <label class="row glass static">Usual crossing home<select id="prefHome"><option value="58">58 Ave</option><option value="61">61 Ave</option></select></label>
       <label class="row glass static inl">Answer to “Clearway” during trips<input type="checkbox" id="prefWake"></label>
       <label class="row glass static inl">Open the mic while Clearway asks<input type="checkbox" id="prefMicEarly"></label>
+      <label class="row glass static inl">Show the speech log during trips<input type="checkbox" id="prefSdbg"></label>
       <label class="row glass static inl">Minutes to the tracks from home<input type="number" id="prefMinW" min="1" max="60"></label>
       <label class="row glass static inl">Minutes to the tracks from work<input type="number" id="prefMinH" min="1" max="30"></label>
       <button class="row glass" id="goVoice">Voice and live traffic setup<span>Natural voice pack, Mapbox token</span></button>
@@ -1034,6 +1054,7 @@ body.driving{padding:0;overflow:hidden}
       </div>
     </div>
   </section>
+  <div class="sDbg" id="sDbg" style="display:none"><div class="sHead"><span class="sDot"></span><b>Speech log</b><span id="sState">mic closed</span><button id="sCopy">Copy</button><button id="sClear">Clear</button><button id="sMin" aria-label="Collapse">–</button></div><div class="sLog" id="sLog"></div></div>
   <div class="xModal" id="xModal" style="display:none"><div class="xBox glass"><span class="eyebrow">Copy this, then paste it to Claude</span><textarea id="xText" readonly></textarea><button class="primary" id="xClose">Done</button></div></div>
 </div>
 
@@ -1690,30 +1711,49 @@ function tSay(text,opts){opts=opts||{};jLog('said',text);$('tSaid').textContent=
   if(SIM&&SIM.on&&simLog&&!simLog.done&&opts.call){simLog.calls.push({t:SIM.t,text,x:opts.x||'',v:opts.v||'clear'});}
   if(muted&&(opts.call||(typeof DRIVE!=='undefined'&&DRIVE.on))){if(opts.after)opts.after();return;}
   say(text,opts.after);}
-function wPause(){try{if(wrec){wrec.onend=null;wrec.abort();}}catch(e){}wrec=null;}
+function wPause(){try{if(wrec){wrec.onend=null;wrec.abort();sdbg('mic','Paused while I speak');}}catch(e){}wrec=null;sRender();}
 function wResume(){clearTimeout(wRestartT);if(wrec)return;if(!TRIP.active)return;if(!(prefs.wake||wExpect||wAwaitUntil>rnow()))return;wRestartT=setTimeout(wListen,250);}
+/* ---------- speech log (debug) ---------- */
+const SLOG=[];let sAskEnd=0,sFirstAfterAsk=false;
+function sdbg(kind,text){const d=new Date(),ts=d.toLocaleTimeString('en-CA',{hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0');
+  SLOG.push({ts,kind,text});if(SLOG.length>200)SLOG.shift();
+  if(TRIP&&TRIP.journal)(TRIP.journal.speech=TRIP.journal.speech||[]).push(ts+' '+kind+' '+text);
+  sRender();}
+function sRender(){const box=$('sLog');if(!box)return;const on=prefs.sdbg!==false;$('sDbg').style.display=on&&(TRIP.active||(typeof DRIVE!=='undefined'&&DRIVE.on))?'':'none';if(!on)return;
+  box.innerHTML=SLOG.slice(-40).map(e=>'<div class="sl sl-'+e.kind+'"><i>'+e.ts+'</i><b>'+e.kind+'</b><span>'+e.text.replace(/[<&]/g,c=>c==='<'?'&lt;':'&amp;')+'</span></div>').join('');box.scrollTop=box.scrollHeight;
+  $('sState').textContent=wrec?(wExpect?'mic open · waiting for answer':'mic open'):'mic closed';$('sDbg').classList.toggle('live',!!wrec);}
 function micLine(){$('tMic').textContent=!SR?'Tap Talk to speak.':(wExpect?'Listening for your answer…':(wAwaitUntil>rnow()?'Listening…':(prefs.wake?'Say “Clearway” to ask, or to switch avenues.':'Tap Talk to speak.')));}
 function wListen(){
   if(!TRIP.active||wSpeaking||!SR)return micLine();
-  wPause();try{wrec=new SR();}catch(e){wrec=null;return micLine();}
+  wPause();try{wrec=new SR();}catch(e){wrec=null;sdbg('error','Could not create recognizer: '+e.message);return micLine();}
   wrec.lang='en-US';wrec.interimResults=!!wExpect;wrec.maxAlternatives=3;wrec.continuous=true;
+  const me_=wrec;
+  wrec.onstart=()=>sdbg('mic','Listening'+(wExpect?' for an answer':'')+(wAsking?' (opened while I am still asking)':''));
+  wrec.onspeechstart=()=>sdbg('mic','Speech detected');
   wrec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++){const r=e.results[k];if(!r)continue;const alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);
-    if(!r.isFinal){if(wExpect&&!wAsking&&!isEcho(alts[0])&&parseDest(alts[0])){heard(alts);}continue;}
+    const conf=r[0]&&r[0].confidence?' ('+Math.round(r[0].confidence*100)+'%)':'';
+    let lat='';if(sAskEnd&&!sFirstAfterAsk){sFirstAfterAsk=true;const d=(Date.now()-sAskEnd)/1000;lat=d<0?' · heard while I was still asking':' · '+d.toFixed(2)+' s after my question';}
+    if(!r.isFinal){sdbg('partial','"'+alts[0]+'"'+lat);if(wExpect&&!wAsking&&!isEcho(alts[0])&&parseDest(alts[0])){sdbg('action','Accepted early from partial text');heard(alts);}continue;}
+    sdbg('final','"'+alts[0]+'"'+conf+(alts.length>1?' · also: '+alts.slice(1).map(a=>'"'+a+'"').join(', '):'')+lat);
     heard(alts);}};
-  wrec.onerror=e=>{if(e.error==='not-allowed'){prefs.wake=false;$('tMic').textContent='Microphone blocked. Tap the screen to talk once it is allowed.';}};
-  wrec.onend=()=>{wrec=null;if(TRIP.active&&!wSpeaking)wResume();};
+  wrec.onerror=e=>{sdbg('error',e.error+(e.message?' · '+e.message:''));if(e.error==='not-allowed'){prefs.wake=false;$('tMic').textContent='Microphone blocked. Tap the screen to talk once it is allowed.';}};
+  wrec.onend=()=>{if(wrec===me_)wrec=null;sdbg('mic','Closed');if(TRIP.active&&!wSpeaking)wResume();};
   try{wrec.start();}catch(e){}micLine();}
 function heard(alts){
   const raw=alts[0]||'';const all=alts.join(' | ');
-  if(wExpect){if(isEcho(raw)){jLog('heard','(my own voice, ignored)');return;}jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(all);return;}
+  if(wExpect&&WAKE.test(all)){const rest=raw.split(WAKE).pop().replace(/^[\s,.!?]+/,'');const ok=wExpect.accepts?wExpect.accepts(rest):true;
+    if(!ok){sdbg('action','Wake word with a command, not an answer. Still waiting for your answer.');jLog('heard','"'+raw+'"');if(rest)tCommand(rest+' | '+all);return;}
+    sdbg('action','Answer given after the wake word');jLog('heard','"'+raw+'"');const f=wExpect;wExpect=null;f(rest+' | '+all);return;}
+  if(wExpect){if(isEcho(raw)){jLog('heard','(my own voice, ignored)');sdbg('action','Ignored: sounds like my own voice');return;}jLog('heard','"'+raw+'"');sdbg('action','Taken as your answer');const f=wExpect;wExpect=null;f(all);return;}
   const m=all.match(WAKE);
-  if(wAwaitUntil>rnow()){wAwaitUntil=0;jLog('heard','"'+raw+'"');tCommand(all);return;}
-  if(!m)return;
+  if(wAwaitUntil>rnow()){wAwaitUntil=0;jLog('heard','"'+raw+'"');sdbg('action','Reply window open, so no wake word needed');tCommand(all);return;}
+  if(!m){sdbg('action','Ignored: no "Clearway" wake word');return;}
+  sdbg('action','Wake word heard');
   jLog('heard','"'+raw+'"');
   const after=raw.split(WAKE).pop().replace(/^[\s,.!?]+/,'');
   if(after&&after.split(/\s+/).length>=1&&!/^(hey|ok|okay)$/i.test(after))tCommand(after+' | '+all);
   else{wAwaitUntil=rnow()+7;tSay('Yes?',{after:()=>{wResume();}});}}
-function askOnce(question,cb){wExpect=cb;TRIP.expDeadline=null;tSay(question,{after:()=>{TRIP.expDeadline=rnow()+8;wResume();setTimeout(()=>{if(wExpect===cb){wExpect=null;cb('');}},8000);}});}
+function askOnce(question,cb,accepts){cb.accepts=accepts;sdbg('ask','"'+question.split('. ').slice(-1)[0]+'"');sAskEnd=Date.now()+60000;sFirstAfterAsk=false;wExpect=cb;TRIP.expDeadline=null;tSay(question,{after:()=>{sAskEnd=Date.now();sdbg('ask','Finished asking');TRIP.expDeadline=rnow()+8;wResume();setTimeout(()=>{if(wExpect===cb){wExpect=null;cb('');}},8000);}});}
 function expireAsk(){if(wExpect&&TRIP.expDeadline!=null&&rnow()>=TRIP.expDeadline){const f=wExpect;wExpect=null;TRIP.expDeadline=null;f('');}}
 /* ---------- planning ---------- */
 const ORDER=['50','58','61'];
@@ -1789,9 +1829,10 @@ function plan(first){
   if(ask){TRIP.asking=true;askOnce(L.join(' '),ans=>{TRIP.asking=false;const k=pickId(ans);const ids=st.map(s=>s.id);
       if(k&&ids.includes(k)){const s2=st.find(s=>s.id===k);setChoice(s2,'You asked for '+k+', so that is where we are headed.');setLastState(st,s2);jLog('decide','You picked '+k+' Ave');TRIP.userPick=true;TRIP.voiced={x:k,v:'clear'};tSay(k+' it is.');}
       else if(k==='usual'||k==='any'){jLog('decide','Left it to me: '+c.id+' Ave');tSay(c.id===u?'Your usual, '+u+', it is.':c.id+' it is.');}
-      else{jLog('decide','No choice heard; kept '+c.id+' Ave');tSay(c.id===u?'I did not catch a choice, so we will take your usual, '+u+'.':'I did not catch a choice, so we will take '+c.id+'.');}});return;}
+      else{jLog('decide','No choice heard; kept '+c.id+' Ave');tSay(c.id===u?'I did not catch a choice, so we will take your usual, '+u+'.':'I did not catch a choice, so we will take '+c.id+'.');}},a=>!!pickId(a));return;}
   tSay(L.join(' '),{call:true,x:c.id,v:c.ok?'clear':'train',after:alt?()=>{wAwaitUntil=rnow()+8;wResume();}:null});}
 function canReach(id){return !(typeof DRIVE!=='undefined'&&DRIVE.on&&DRIVE.canTake&&!DRIVE.canTake(id));}
+function intentName(q){if(/\b(end|stop|cancel|finish)\b.*\btrip\b/.test(q))return 'end the trip';if(/\bwhy\b/.test(q))return 'why';if(/\b(quiet|mute)\b/.test(q))return 'go quiet';const k=pickId(q);if(k&&k!=='usual'&&k!=='any'&&!/^\s*(is|are|will|what|how)\b/.test(q))return 'switch to '+k+' Ave';if(/\bhome\b/.test(q))return 'destination home';if(/\bwork|office\b/.test(q))return 'destination work';return 'a question for the general answerer';}
 function override(id,how){
   const all=judge(etasFree(),5),s=all.find(x=>x.id===id);
   if(id===TRIP.choice){if(s)tSay(id+' is already the plan. '+(s.ok?'It should be clear when you get there.':'Heads up, a train should be there when you arrive.'));return;}
@@ -1876,13 +1917,13 @@ function outcome(){const stopped=TRIP.stopSec>=3;const right=(TRIP.final==='clea
   $('tSub').textContent=stopped?'stopped':'through';}
 function arrive(){if(!TRIP.active||TRIP.arrived)return;TRIP.arrived=true;jLog('world','Arrived');tSay(TRIP.to==='home'?'You are home. Enjoy your evening.':'You have arrived at work. Have a good day.',{after:()=>endTrip(true)});}
 /* ---------- commands ---------- */
-function tCommand(text){const q=text.toLowerCase();
+function tCommand(text){const q=text.toLowerCase();sdbg('intent','Understood as: '+intentName(q));
   if(/\b(end|stop|cancel|finish)\b.*\btrip\b|\bwe('re| are) (here|done)\b/.test(q)){tSay('Trip ended.',{after:()=>endTrip(true)});return;}
   if(/\bhome\b/.test(q)&&TRIP.to!=='home'&&!/\bwork\b/.test(q)){setDest('home','changed');return;}
   if(/\b(work|office)\b/.test(q)&&TRIP.to!=='work'&&!/\bhome\b/.test(q)){setDest('work','changed');return;}
   if(/\bwhy\b/.test(q)){tSay(TRIP.reason||'I have not picked a crossing yet.');return;}
   {const k=pickId(q);const asks=/^\s*(is|are|will|what|how|when|should)\b|\bclear\?|\b(status|look like)\b/.test(q);const words=q.replace(/\|.*$/,'').trim().split(/\s+/).length;
-   if(k&&k!=='usual'&&k!=='any'&&!asks&&(/\b(take|taking|took|go|going|use|using|do|doing|try|prefer|rather|instead|switch|let'?s|want|pick|choose)\b/.test(q)||words<=3)){override(k,'said');return;}}
+   if(k&&k!=='usual'&&k!=='any'&&!asks&&(/\b(take|taking|took|go|going|use|using|do|doing|try|prefer|rather|instead|switch|let'?s|want|pick|choose)\b/.test(q)||words<=3)){if(!TRIP.to){sdbg('action','No destination yet, so I cannot switch avenues');tSay('First, where are we going? Home or work?');return;}override(k,'said');return;}}
   if(/\b(quiet|mute|silence|stop talking)\b/.test(q)&&!/unmute/.test(q)){tSay('Okay, going quiet.');muted=true;return;}
   if(/\b(unmute|talk again|speak again)\b/.test(q)){muted=false;tSay('Okay, I will speak the calls again.');return;}
   const before=spokenHook;spokenHook=t=>{jLog('said',t);$('tSaid').textContent=t;};
@@ -1909,7 +1950,7 @@ async function tripStart(opts){opts=opts||{};
     const d=parseDest(ans)||(opts.auto||null);
     if(d)return setDest(d,'you said');
     if(n===0)return ask(1);
-    const g=guessDest();jLog('decide','No clear answer; assumed '+g);tSay(g==='home'?'I will assume home. Say Clearway, then work, to change it.':'I will assume work. Say Clearway, then home, to change it.',{after:()=>setDest(g,'assumed')});});
+    const g=guessDest();jLog('decide','No clear answer; assumed '+g);tSay(g==='home'?'I will assume home. Say Clearway, then work, to change it.':'I will assume work. Say Clearway, then home, to change it.',{after:()=>setDest(g,'assumed')});},a=>!!parseDest(a));
   ask(0);}
 function endTrip(done){if(!TRIP.active&&!done)return;TRIP.active=false;wPause();wExpect=null;try{if(TRIP.watch!=null)navigator.geolocation.clearWatch(TRIP.watch);}catch(e){}clearInterval(TRIP.liveT);try{wake&&wake.release()}catch(e){}
   if(TRIP.journal){if(TRIP.journal.summary==='In progress')TRIP.journal.summary=TRIP.choice?TRIP.choice+' Ave · ended before the crossing':'Ended before planning';jLog('world','Trip ended');jSave();}
@@ -1938,12 +1979,18 @@ $('prefMicEarly').onchange=e=>{prefs.micEarly=e.target.checked;savePrefs();};
 
 /* every sentence Clearway can say, so the natural voice pack covers them */
 (function(){const I=['50','58','61'],P=[];const w=['It should only take a few seconds.','Expect about thirty seconds.','Expect about a minute.','Expect a little over a minute.'];const tails=['only a few seconds','about thirty seconds','about a minute','a little over a minute'];
-  P.push('It is close, so I will confirm as we get nearer.','It might clear before you get there, so I will confirm as we get nearer.','Confirmed.','Be ready to stop.',...I.map(x=>'It is tight at '+x+', so I will confirm as we get nearer.'),'Heading home.','Heading to work.','All three avenues should be clear when you get there.','Which one would you like today?','It should be clear when you get there.','Heads up, a train should be there when you arrive.','All three will have a train when you get there.','Change of plan.','Good news.','You are home.','Enjoy your evening.','You have arrived at work.','Have a good day.',...w);
+  P.push('First, where are we going?','It is close, so I will confirm as we get nearer.','It might clear before you get there, so I will confirm as we get nearer.','Confirmed.','Be ready to stop.',...I.map(x=>'It is tight at '+x+', so I will confirm as we get nearer.'),'Heading home.','Heading to work.','All three avenues should be clear when you get there.','Which one would you like today?','It should be clear when you get there.','Heads up, a train should be there when you arrive.','All three will have a train when you get there.','Change of plan.','Good news.','You are home.','Enjoy your evening.','You have arrived at work.','Have a good day.',...w);
   for(const x of I){P.push('Only '+x+' Avenue is left on the way.','Your usual is '+x+'.','Your usual, '+x+', should be clear when you get there.',x+' Avenue will have a train when you get there.','Your usual, '+x+', will have a train when you get there.','As expected, the train will get to '+x+' first.',...tails.flatMap(t=>[x+' will be the shorter wait, '+t+'.',x+' will be the shortest wait, '+t+'.']),'Of all three, only '+x+' Avenue should be clear by the time you reach it.','Take '+x+' today.',x+' should be clear, so take '+x+' today.',x+' is the quicker one, so take '+x+'.','If you would rather take '+x+', just say so.',x+' has the shortest wait.',x+' it is.','Your usual, '+x+', it is.','I did not catch a choice, so we will take your usual, '+x+'.','I did not catch a choice, so we will take '+x+'.','Okay, '+x+' it is.',x+' is already the plan.',x+' Avenue is not on your way home.',x+' Avenue is behind us now.','We will stay on '+x+'.','I see you took '+x+' instead.',x+' Avenue, you are clear.','Sorry, the train will beat us at '+x+' today.','Sorry, the train will beat us at '+x+' after all.',x+' Avenue looks clear now.','Still too close to call at '+x+'.',x+' is the only one left on the way.','All of them should be clear, so I went with '+x+'.',x+' is your usual, and it should be clear.','Every option has a train, and '+x+' has the shortest wait.','You asked for '+x+', so that is where we are headed.',x+' is the only one that should be clear.');
     for(const y of I)if(y!==x){P.push('Both '+x+' and '+y+' should be clear when you get there.',x+' and '+y+' should both be clear.','Your two crossings, '+x+' and '+y+', will both have trains.','Both '+x+' and '+y+' will have trains when you get there.',x+' Avenue will have a train now, so take '+y+' instead.','Your usual, '+x+', will have a train, and '+y+' should be clear.',x+' and '+y+' were both clear, and '+x+' is quicker.',x+' will have a train now, so I switched you to '+y+'.');}}
   const seen=new Set(PHRASES);P.forEach(p=>{if(!seen.has(p)){seen.add(p);PHRASES.push(p);}});})();
 window.__P=PHRASES;window.__split=splitS;
 window.__cmd=tCommand;
+
+$('sClear').onclick=()=>{SLOG.length=0;sRender();};
+$('sCopy').onclick=e=>{const t=SLOG.map(x=>x.ts+'  '+x.kind.toUpperCase()+'  '+x.text).join('\n');if(window.copyOut)copyOut('CLEARWAY SPEECH LOG\n'+t,e.target);};
+$('sMin').onclick=()=>{$('sDbg').classList.toggle('min');};
+$('prefSdbg').checked=prefs.sdbg!==false;$('prefSdbg').onchange=e=>{prefs.sdbg=e.target.checked;savePrefs();sRender();};
+setInterval(()=>{if(TRIP.active||(typeof DRIVE!=='undefined'&&DRIVE.on))sRender();else if($('sDbg'))$('sDbg').style.display='none';},700);
 
 /* ---------- Places: set home / work from anywhere ---------- */
 let peKey='home',peMapObj=null,pePin=null,peCur=null;
