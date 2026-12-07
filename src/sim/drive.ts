@@ -76,7 +76,7 @@ export class Drive {
     return LL(N[me.nodes[0]].x, N[me.nodes[0]].y);
   }
   private host() {
-    return { simulated: true, places: () => ({ home: HOME_END, work: WORK }), canTake: this.canTake, driverChooses: this.live, onDest: (to: Dest) => this.onDest(to), onEnded: () => {} };
+    return { simulated: true, places: () => ({ home: HOME_END, work: WORK }), canTake: this.canTake, driverChooses: this.live, carWaits: this.live, onDest: (to: Dest) => this.onDest(to), onEnded: () => {} };
   }
   private beginLoop() {
     const ll = this.placeCar(this.times[this.i]); this.phase = 'run';

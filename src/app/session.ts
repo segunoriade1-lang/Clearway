@@ -78,6 +78,8 @@ export const session = {
       places: () => placesStore.get(),
       prefs: () => prefsStore.get(),
       simulated: false,
+      // a real drive: Clearway recommends and asks, but you choose by driving, so nothing waits on an answer
+      driverChooses: true,
       changed: () => this.pulse.bump(),
       log: (k, t) => speechLog.add(k, t),
       ...extra,

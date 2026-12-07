@@ -48,12 +48,26 @@ The Conversation panel (Settings → "Show the conversation log") shows the curr
 
 Clearway recommends a crossing, but it never chooses one for you.
 - **Simulated drive (live):** you are the driver, so the car stays parked until you pick a crossing. Answers like "58", "ok" or "yes" (to take the suggestion), or "you pick" all count. If you say nothing, Clearway asks again twice. After that it says it will wait.
-- **Real drive with GPS:** if you don't answer, Clearway follows whichever avenue you actually drive.
+- **Real drive with GPS:** Clearway asks which avenue you'll take, the same as in the simulator, but nothing waits on your answer. If you say nothing, or drive somewhere else, it follows the avenue you actually drive and tells you what that avenue looks like.
 - **Run loops:** these have no human driver, so a scripted test driver follows Clearway's call. That is the point of the loops: they score Clearway's predictions.
+
+## The same road model on a real drive
+
+The streets, signals and stop signs live in `src/engine/network.ts`. The simulator drives on them, and the trip engine routes on them (`src/engine/route.ts`) during a real GPS drive:
+- **Snapping:** your fix is placed on the street you are on, using your direction of travel.
+- **Routes:** each avenue gets the quickest legal route.
+  - No U-turns.
+  - The tracks are crossed eastbound on the way to work and westbound on the way home.
+- **Arrival time:** the route's drive time plus the typical wait at each signal (from its timing), each stop sign and each turn.
+- **Reachability:** an avenue with no legal route, or only an absurd detour, is "behind you". Clearway won't suggest it or agree to it.
+- **Firm calls:** a firm "clear" or "train" has to hold in both the best case (green all the way) and the worst case (a full red at every light left). Otherwise Clearway says it's too close to call.
+- **Changes of plan:** if you head for a different avenue than the one suggested, Clearway says so ("I see you are heading for 58 instead") and gives the verdict for it.
+
+Off the mapped streets (still downtown on the way to work), you join Macleod from the north, and your usual drive time is used until you are close.
 
 ## Typing mode (for testing)
 
-Settings → "Type instead of talking" is on by default for now. During a trip you get a chat box instead of the Talk button, and Clearway's replies show as text. You can turn "Read replies aloud" back on in Settings. Turn-taking runs through the same agent:
+Settings → "Type instead of talking" is on for everyone for now, on real drives as well as in the simulator. During a trip you get a chat box instead of the Talk button, and Clearway's replies show as text. You can turn "Read replies aloud" back on in Settings. Turn-taking runs through the same agent:
 - Typing counts as speaking. While you type, your turn stays open, and it closes 1.5 s after you stop typing.
 - If you send "um" or "take…", Clearway waits for the rest, the same way it does for speech.
 - You don't need the wake word. Anything you send while the floor is idle is treated as a request.

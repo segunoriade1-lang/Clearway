@@ -49,6 +49,10 @@ const legacy = storage.get<Partial<Prefs>>('prefs', {});
 export const prefsStore = createStore<Prefs>('prefs', { ...DEFAULT_PREFS, ...legacy, mbToken: legacy.mbToken ?? storage.get('mbToken', ''), voice: legacy.voice ?? storage.get('voice', '') });
 export const placesStore = createStore<Places>('places', {});
 
+/* For now the whole conversation is typed: switch typing mode on once for everyone,
+   including people whose settings were saved before it existed. They can turn it off in Settings. */
+if (storage.get('prefsRev', 0) < 2) { prefsStore.set({ textMode: true, textSpeak: false }); storage.set('prefsRev', 2); }
+
 export function useStore<T>(s: { get: () => T; subscribe: (f: () => void) => () => void }): T {
   return useSyncExternalStore(s.subscribe, s.get, s.get);
 }

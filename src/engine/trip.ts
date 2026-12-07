@@ -3,6 +3,8 @@ import { normalize } from '../voice/text';
 import { describeIntent, parseDest, parseIntent, pickId, type Dest } from './intents';
 import { newJournal, saveTrip, type Journal, type JournalKind } from './journal';
 import { matrix, type LiveTraffic } from './traffic';
+import { headingOf, routes, type Routes } from './route';
+import type { Pt } from './network';
 import type { Places, Prefs } from '../store/store';
 import type { Priority, VoiceAgent } from '../voice/agent';
 
@@ -22,8 +24,10 @@ export interface TripHost {
   onDest?(to: Dest): void;
   simulated: boolean;
   onEnded?(): void;
-  /** The driver must pick the crossing before the car moves (the live simulator). Clearway only recommends. */
+  /** Clearway recommends and asks the driver which avenue they will take (live simulator and real drives). */
   driverChooses?: boolean;
+  /** The car cannot move until the driver picks (the live simulator), so keep asking. On a real drive you choose by driving. */
+  carWaits?: boolean;
   changed(): void;
   log(kind: string, text: string): void;
 }
@@ -45,10 +49,18 @@ export class Trip {
   driverPick: CrossingId | null = null;
   voiced: { x: CrossingId; v: Verdict; t?: number } | null = null;
   pos: LatLon | null = null; v: number | null = null; lastFix: number | null = null;
+  /** direction of travel (unit vector east, north), kept while stopped */
+  heading: Pt | null = null;
+  /** the latest routes on the real streets from where you are */
+  route: Routes | null = null;
   stopSec = 0; minD = 1e9; reroutes = 0; recheckN = 0; recheckAt: number | null = null;
   badSince: number | null = null; altSince: number | null = null; altId: CrossingId | null = null;
   divN = 0; dprev: Partial<Record<CrossingId, number>> | null = null; allow: Partial<Record<CrossingId, number>> = {};
+  /** worst-case delay still ahead (a full red at every light left) */
+  allowMax: Partial<Record<CrossingId, number>> = {};
   pastAll = false;
+  /** already said where we are heading (before GPS found you) */
+  headed = false;
   muted = false;
   lastCall = '';
   said = '';
@@ -138,7 +150,7 @@ export class Trip {
     Object.assign(this, { to, planned: false, committed: false, crossed: false, onAve: null, reroutes: 0, badSince: null, altSince: null });
     this.journal.to = to;
     this.j('decide', 'Destination: ' + to + (how ? ' (' + how + ')' : ''));
-    if (this.pos) { this.planned = true; this.plan(true); } else this.say(to === 'home' ? 'Heading home.' : 'Heading to work.');
+    if (this.pos) { this.planned = true; this.plan(true); } else { this.headed = true; this.say((to === 'home' ? 'Heading home.' : 'Heading to work.') + ' I will plan as soon as GPS finds you.'); }
     this.host.changed();
   }
 
@@ -155,6 +167,20 @@ export class Trip {
       if (!this.allowedIds(p).includes(c.id)) continue;
       if (this.committed && !ignoreCommit && c.id !== this.choice) continue;
       if (!p) { out[c.id] = t + base(c); continue; }
+      // Route on the real streets: the same roads, signals and stop signs the simulator drives on.
+      const R = this.route && this.route.at === p ? this.route : (this.route = Object.assign(routes(p, this.heading, this.to!), { at: p }));
+      const r = R.to[c.id];
+      if (r) {
+        const keep = this.committed && c.id === this.choice; // never drop the avenue you are committed to
+        if (!R.reachable(c.id) && !keep) continue;
+        let eta = !R.onNetwork && r.dist > 4000 ? base(c) : r.time;
+        this.allow[c.id] = r.ctrl; this.allowMax[c.id] = r.ctrlMax;
+        const L = this.live;
+        if (L && t - L.at < 60 && L.d[c.id] != null && (L.road[c.id] ?? 0) > 30) eta = L.d[c.id]! * Math.min(1.5, r.dist / L.road[c.id]!);
+        out[c.id] = t + eta;
+        continue;
+      }
+      if (R.onNetwork && !(this.committed && c.id === this.choice)) continue; // no legal way there from here
       const dy = (p.lat - c.lat) * M_LAT, dx = Math.abs(p.lon - c.lon) * M_LON;
       if (this.to === 'work' && dy < -60 && c.id !== this.onAve) continue;
       const road = this.to === 'work' ? Math.max(dy, 0) + dx : Math.abs(dy) + dx;
@@ -171,9 +197,12 @@ export class Trip {
     return (Object.keys(arr) as CrossingId[]).map((id) => { const a = arr[id]!; const b = blockAt(id, a, m); return { c: crossing(id), id, arr: a, b, ok: !b }; })
       .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
   }
+  /** A firm call has to hold from the best case (green all the way) to the worst (a full red at every light left). */
   private verdictBoth(id: CrossingId, arr: number, m: number) {
-    const a0 = arr - (this.allow[id] || 0); const b1 = blockAt(id, arr, m), b0 = blockAt(id, a0, m);
-    return { sure: !!b1 === !!b0, train: !!b1 && !!b0, clear: !b1 && !b0, b: b1 || b0 };
+    const a0 = arr - (this.allow[id] || 0), a1 = a0 + Math.max(this.allow[id] || 0, this.allowMax[id] ?? 0);
+    const b0 = blockAt(id, a0, m), bm = blockAt(id, arr, m), b1 = blockAt(id, a1, m);
+    const all = [b0, bm, b1];
+    return { sure: all.every((b) => !!b === !!b0), train: all.every((b) => !!b), clear: all.every((b) => !b), b: bm || b0 || b1 };
   }
   private choose(st: Status[]) {
     const P = st.find((s) => s.id === this.usual()); if (P?.ok) return P;
@@ -192,7 +221,7 @@ export class Trip {
     const st = this.judge(this.etas(this.pos, this.v)); if (!st.length) return;
     const u = this.usual(), U = st.find((s) => s.id === u), n = st.length;
     const clear = st.filter((s) => s.ok).sort((a, b) => a.arr - b.arr);
-    const L = [this.to === 'home' ? 'Heading home.' : 'Heading to work.'];
+    const L = this.headed ? [] : [this.to === 'home' ? 'Heading home.' : 'Heading to work.'];
     let c: Status, ask = false, alt: Status | null = null;
     this.j('think', this.why(st));
     if (n === 1) {
@@ -251,7 +280,7 @@ export class Trip {
       this.driverChose(c.id, k === 'any' ? 'Left it to me: ' + c.id + ' Ave' : 'Went with my suggestion: ' + c.id + ' Ave');
       return;
     }
-    if (this.host.driverChooses) {
+    if (this.host.carWaits) {
       const ids = st.map((s) => s.id), list = ids.slice(0, -1).join(', ') + ' or ' + ids[ids.length - 1];
       if (tries < 2) {
         this.j('think', 'No choice heard; asking again. The car waits for you.');
@@ -268,6 +297,11 @@ export class Trip {
   /** Record the driver's own choice, with a fresh verdict for it. */
   private driverChose(id: CrossingId, note: string) {
     const all = this.judge(this.etas(this.pos, this.v, true), 5), s = all.find((x) => x.id === id);
+    if (!s && this.pos && !this.canReach(id)) {
+      this.j('decide', note + ', but it is out of reach now');
+      this.say(id + ' Avenue is behind us now.' + (this.choice && this.choice !== id ? ' We will stay on ' + this.choice + '.' : ''));
+      return;
+    }
     Object.assign(this, { driverPick: id, userPick: true, hedged: false, committed: false, recheckN: 0, recheckAt: null, final: null, divN: 0, dprev: null });
     if (s) { this.setChoice(s, 'You chose ' + id + ', so that is where we are headed.'); this.setLastState(all, s); }
     else this.choice = id;
@@ -277,7 +311,11 @@ export class Trip {
     this.voiced = s ? { x: id, v: s.ok ? 'clear' : 'train', t: nowSec() } : null;
     this.say(L.join(' '), { call: true });
   }
-  private canReach(id: CrossingId) { return this.host.canTake ? this.host.canTake(id) : true; }
+  private canReach(id: CrossingId) {
+    if (this.host.canTake) return this.host.canTake(id);
+    if (!this.pos || !this.to) return true;
+    const R = routes(this.pos, this.heading, this.to); return R.reachable(id);
+  }
 
   override(id: CrossingId) {
     const all = this.judge(this.etas(this.pos, this.v, true), 5), s = all.find((x) => x.id === id);
@@ -303,6 +341,7 @@ export class Trip {
     const dt = this.lastFix != null ? Math.min(10, Math.max(0, t - this.lastFix)) : 0; this.lastFix = t;
     let v = speed;
     if (!(v != null && v >= 0)) v = prev && dt > 0 ? metres(p, prev) / dt : null;
+    if (prev) { const h = headingOf(prev, p); if (h) this.heading = h; }
     this.pos = p; this.v = v;
     if (!this.planned) { if (this.to) { this.planned = true; this.plan(true); } return; }
     const pl = this.host.places(); const dest = this.to === 'home' ? pl.home : pl.work;
@@ -311,13 +350,24 @@ export class Trip {
       for (const c of CROSSINGS) { const dy = (p.lat - c.lat) * M_LAT, dx = Math.abs(p.lon - c.lon) * M_LON, pdx = Math.abs(prev.lon - c.lon) * M_LON; if (Math.abs(dy) < 70 && dx < 500 && dx < pdx - 3) { this.onAve = c.id; break; } }
       if (this.onAve) {
         this.j('world', 'On ' + this.onAve + ' Ave');
-        if (this.onAve !== this.choice) { this.j('decide', 'You took ' + this.onAve + ' Ave instead of ' + this.choice + ' Ave'); this.choice = this.onAve; this.deviated = true; this.userPick = true; }
+        if (this.onAve !== this.choice) { this.j('decide', 'You took ' + this.onAve + ' Ave instead of ' + this.choice + ' Ave'); this.choice = this.onAve; this.driverPick = this.onAve; this.deviated = true; this.userPick = true; this.committed = false; }
         this.commit('on the avenue');
       }
     }
     const st = this.judge(this.etas(p, v)); const mine = st.find((s) => s.id === this.choice);
     if (!mine) {
-      if (!this.committed && st.length) { const c = this.choose(st)!; this.choice = c.id; this.j('decide', 'Moved past it; now ' + c.id + ' Ave'); this.showAdvice(c); }
+      if (st.length && !this.crossed) {
+        // the avenue we were going for is out of reach: you drove a different way. Say so, with the new verdict.
+        const old = this.choice, c = st.length === 1 ? st[0] : this.choose(st)!;
+        this.choice = c.id; this.choiceSince = t; this.userPick = true; if (st.length === 1) this.driverPick = c.id;
+        Object.assign(this, { committed: false, recheckN: 0, recheckAt: null, final: null, divN: 0, dprev: null, hedged: false });
+        this.j('decide', 'Moved past ' + old + ' Ave; now ' + c.id + ' Ave');
+        this.showAdvice(c); this.setLastState(st, c);
+        const v: Verdict = c.ok ? 'clear' : 'train'; this.voiced = { x: c.id, v, t };
+        const verdict = c.ok ? 'It should be clear when you get there.' : 'Heads up, a train should be there when you arrive. ' + waitLine(c.b!.wait);
+        this.say((st.length === 1 ? 'I see you are heading for ' + c.id + ' instead. ' : old + ' Avenue is behind us now, so ' + c.id + ' is next. ') + verdict, { call: true, priority: 'urgent' });
+        return;
+      }
       if (!st.length) this.pastAll = true;
       this.setLastState(st, null); return;
     }
@@ -377,7 +427,11 @@ export class Trip {
       // we gave a firm call that no longer holds: say so rather than stay quiet
       this.final = 'tight'; this.voiced = { x: mine.id, v: 'tight', t };
       this.j('decide', 'Call changed to too close to call');
-      this.say(was === 'train' ? mine.id + ' might be clear after all. It is too close to call, so be ready to stop.' : 'Heads up, ' + mine.id + ' is now too close to call. Be ready to stop.', urgent);
+      // say why, when we can see it: a held-up car is the usual reason a firm call stops holding
+      const held = this.v != null && this.v < 2;
+      this.say(was === 'train' ? mine.id + ' might be clear after all. It is too close to call, so be ready to stop.'
+        : held ? 'Traffic is holding us up, so ' + mine.id + ' is now too close to call. Be ready to stop.'
+        : 'Heads up, ' + mine.id + ' is now too close to call. Be ready to stop.', urgent);
     } else if (owe && mine.arr - t < 12) {
       this.final = 'tight'; this.hedged = false; this.voiced = { x: mine.id, v: 'tight', t };
       this.say('Still too close to call at ' + mine.id + '. Be ready to stop.', urgent);
