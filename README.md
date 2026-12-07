@@ -7,7 +7,10 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # turn-taking + intent tests
 npm run build
+npm run deploy     # test, build and publish to GitHub Pages (main)
 ```
+
+The live site is https://segunoriade1-lang.github.io/Clearway/. `npm run deploy` builds this branch and publishes `dist/` to `main`, which GitHub Pages serves. The original single-file app stays available at `/legacy.html`.
 
 Use Chrome or Safari, and allow the microphone. Speech recognition is the browser's Web Speech API.
 
