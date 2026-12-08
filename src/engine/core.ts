@@ -54,6 +54,26 @@ export function nextAfter(id: CrossingId, t: number): number | null {
   for (const [, s] of SCHEDULE[id]) if (s - PRE > t) return Math.round(s - PRE - t);
   return null;
 }
+/* Trains don't always keep to the timetable, and Clearway can't see them live (Calgary's live feed has buses only).
+   So each crossing has a tolerance: how late (or early) a train may plausibly run. It starts at a sensible default
+   and is learned from your own trips (see learn.ts). */
+export interface Tolerance { late: number; early: number; n: number }
+export const DEFAULT_TOL: Tolerance = { late: 30, early: 10, n: 0 };
+let TOL: Partial<Record<CrossingId, Tolerance>> = {};
+export const tolerance = (id: CrossingId): Tolerance => TOL[id] ?? DEFAULT_TOL;
+export function setTolerances(t: Partial<Record<CrossingId, Tolerance>>) { TOL = t; }
+/** A train that is not due at t, but would be if it ran late (gate still down after it) or early (gate already down). */
+export interface Risk { d: 'N' | 'S'; s: number; late: boolean }
+export function lateRisk(id: CrossingId, a0: number, a1 = a0): Risk | null {
+  const tl = tolerance(id);
+  for (const [d, s] of SCHEDULE[id]) {
+    const up = s + POST, down = s - PRE;
+    if (a1 > up && a0 <= up + tl.late) return { d, s, late: true };
+    if (a0 < down && a1 >= down - tl.early) return { d, s, late: false };
+  }
+  return null;
+}
+export const trainName = (r: Risk) => 'the ' + fmt(r.s) + ' ' + (r.d === 'N' ? 'northbound' : 'southbound') + ' train';
 /** Seconds between t and the nearest gate edge: small means "too close to call". */
 export function edgeGap(id: CrossingId, t: number) {
   let g = 1e9;

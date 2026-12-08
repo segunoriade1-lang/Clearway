@@ -1,3 +1,4 @@
+import { relearn } from '../engine/learn';
 import { isCompleteCommand } from '../engine/intents';
 import { Trip, type TripHost } from '../engine/trip';
 import { createPulse, placesStore, prefsStore } from '../store/store';
@@ -96,3 +97,6 @@ export const session = {
   /** Tap to talk. */
   talk() { unlockAudio(); agent.interrupt(); },
 };
+
+// learn how late the real trains run from the trips already saved on this phone
+relearn();

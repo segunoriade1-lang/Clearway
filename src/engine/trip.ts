@@ -1,10 +1,11 @@
-import { CROSSINGS, ORDER, M_LAT, M_LON, blockAt, crossing, edgeGap, fmt, metres, nextAfter, nowSec, type Block, type Crossing, type CrossingId, type LatLon } from './core';
+import { CROSSINGS, ORDER, M_LAT, M_LON, blockAt, crossing, edgeGap, fmt, lateRisk, metres, nextAfter, nowSec, trainName, type Risk, type Block, type Crossing, type CrossingId, type LatLon } from './core';
 import { normalize } from '../voice/text';
 import { describeIntent, parseDest, parseIntent, pickId, type Dest } from './intents';
 import { newJournal, saveTrip, type Journal, type JournalKind } from './journal';
 import { matrix, type LiveTraffic } from './traffic';
 import { headingOf, routes, type Routes } from './route';
 import type { Pt } from './network';
+import { inferOffset, relearn } from './learn';
 import type { Places, Prefs } from '../store/store';
 import type { Priority, VoiceAgent } from '../voice/agent';
 
@@ -59,6 +60,8 @@ export class Trip {
   /** worst-case delay still ahead (a full red at every light left) */
   allowMax: Partial<Record<CrossingId, number>> = {};
   pastAll = false;
+  /** stopped at the gate: how long this stop has lasted, when you got moving again, and what you told us */
+  stopRun = 0; stopEndAt: number | null = null; gateAsked = false; gateConfirmed: boolean | null = null; apologised = false;
   /** already said where we are heading (before GPS found you) */
   headed = false;
   muted = false;
@@ -91,6 +94,7 @@ export class Trip {
 
   /* ----------------------------------------------------------- start / end */
   async start(o: { dest?: Dest; pos?: LatLon; how?: string; muted?: boolean } = {}) {
+    this.journal.sim = this.host.simulated;
     const pl = this.host.places();
     if ((!pl.home || !pl.work) && !this.host.simulated) { this.say('Set your home and work in Places first.'); return false; }
     this.active = true; this.muted = !!o.muted;
@@ -202,7 +206,15 @@ export class Trip {
     const a0 = arr - (this.allow[id] || 0), a1 = a0 + Math.max(this.allow[id] || 0, this.allowMax[id] ?? 0);
     const b0 = blockAt(id, a0, m), bm = blockAt(id, arr, m), b1 = blockAt(id, a1, m);
     const all = [b0, bm, b1];
-    return { sure: all.every((b) => !!b === !!b0), train: all.every((b) => !!b), clear: all.every((b) => !b), b: bm || b0 || b1 };
+    const risk = all.every((b) => !b) ? lateRisk(id, a0, a1) : null;
+    return { sure: all.every((b) => !!b === !!b0) && !risk, train: all.every((b) => !!b), clear: all.every((b) => !b) && !risk, b: bm || b0 || b1, risk };
+  }
+  /** The late train (or early one) that could still spoil a "clear" at this arrival, allowing for the lights ahead. */
+  private riskFor(s: Status): Risk | null { return s.ok ? lateRisk(s.id, s.arr - (this.allow[s.id] || 0), s.arr + ((this.allowMax[s.id] ?? 0) - (this.allow[s.id] || 0))) : null; }
+  /** "It should be clear", said honestly: name the train that could spoil it if it runs off schedule. */
+  private clearLine(s: Status) {
+    const r = this.riskFor(s);
+    return r ? 'It should be clear, unless ' + trainName(r) + ' is running ' + (r.late ? 'late' : 'early') + '.' : 'It should be clear when you get there.';
   }
   private choose(st: Status[]) {
     const P = st.find((s) => s.id === this.usual()); if (P?.ok) return P;
@@ -226,7 +238,7 @@ export class Trip {
     this.j('think', this.why(st));
     if (n === 1) {
       c = st[0]; L.push('Only ' + c.id + ' Avenue is left on the way.');
-      if (c.ok) L.push('It should be clear when you get there.'); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(c.b!.wait)); }
+      if (c.ok) L.push(this.clearLine(c)); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(c.b!.wait)); }
       this.reason = c.id + ' is the only one left on the way.';
     } else if (clear.length === n) {
       c = U || clear[0]; ask = true;
@@ -252,12 +264,15 @@ export class Trip {
       this.reason = 'Every option has a train, and ' + c.id + ' has the shortest wait.';
     }
     this.hedged = !ask && c.arr - nowSec() > 45 && edgeGap(c.id, c.arr) < 20;
-    if (this.hedged) L.push(c.ok ? 'It is close, so I will confirm as we get nearer.' : 'It might clear before you get there, so I will confirm as we get nearer.');
+    const risk = this.riskFor(c);
+    if (risk && c.arr - nowSec() > 30) { this.hedged = true; L.push('That is, unless ' + trainName(risk) + ' is running ' + (risk.late ? 'late' : 'early') + '. I will confirm as we get nearer.'); }
+    else if (this.hedged) L.push(c.ok ? 'It is close, so I will confirm as we get nearer.' : 'It might clear before you get there, so I will confirm as we get nearer.');
     if (this.host.driverChooses && !this.driverPick) {
       if (n === 1) this.driverPick = c.id; // nothing to choose
       else if (!ask) {
         ask = true; this.hedged = false;
         for (let i = L.length - 1; i >= 0; i--) if (/^(If you would rather|It is close|It might clear)/.test(L[i])) L.splice(i, 1);
+        if (risk) this.hedged = true; // the late-train caveat stays: it matters for the choice
         L.push('Which one will you take?');
       }
     }
@@ -307,7 +322,7 @@ export class Trip {
     else this.choice = id;
     this.j('decide', note);
     const L = [id + ' it is.'];
-    if (s) { if (s.ok) L.push('It should be clear when you get there.'); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(s.b!.wait)); } }
+    if (s) { if (s.ok) L.push(this.clearLine(s)); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(s.b!.wait)); } }
     this.voiced = s ? { x: id, v: s.ok ? 'clear' : 'train', t: nowSec() } : null;
     this.say(L.join(' '), { call: true });
   }
@@ -320,7 +335,7 @@ export class Trip {
   override(id: CrossingId) {
     const all = this.judge(this.etas(this.pos, this.v, true), 5), s = all.find((x) => x.id === id);
     if (!this.driverPick && s && this.canReach(id)) { this.driverChose(id, 'You picked ' + id + ' Ave'); return; }
-    if (id === this.choice) { if (s) this.say(id + ' is already the plan. ' + (s.ok ? 'It should be clear when you get there.' : 'Heads up, a train should be there when you arrive.')); return; }
+    if (id === this.choice) { if (s) this.say(id + ' is already the plan. ' + (s.ok ? this.clearLine(s) : 'Heads up, a train should be there when you arrive.')); return; }
     if (!s || !this.canReach(id)) {
       this.say((this.to === 'home' && !this.allowedIds(this.pos).includes(id) ? id + ' Avenue is not on your way home.' : id + ' Avenue is behind us now.') + (this.choice ? ' We will stay on ' + this.choice + '.' : ''));
       return;
@@ -329,7 +344,7 @@ export class Trip {
     Object.assign(this, { userPick: true, hedged: false, committed: false, recheckN: 0, recheckAt: null, final: null, divN: 0, dprev: null });
     this.setChoice(s, 'You asked for ' + id + ', so that is where we are headed.'); this.setLastState(all, s);
     this.j('decide', 'You chose ' + id + ' Ave instead of ' + old + ' Ave');
-    const L = ['Okay, ' + id + ' it is.']; if (s.ok) L.push('It should be clear when you get there.'); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(s.b!.wait)); }
+    const L = ['Okay, ' + id + ' it is.']; if (s.ok) L.push(this.clearLine(s)); else { L.push('Heads up, a train should be there when you arrive.'); L.push(waitLine(s.b!.wait)); }
     this.voiced = { x: id, v: s.ok ? 'clear' : 'train' };
     this.say(L.join(' '), { call: true });
   }
@@ -364,7 +379,7 @@ export class Trip {
         this.j('decide', 'Moved past ' + old + ' Ave; now ' + c.id + ' Ave');
         this.showAdvice(c); this.setLastState(st, c);
         const v: Verdict = c.ok ? 'clear' : 'train'; this.voiced = { x: c.id, v, t };
-        const verdict = c.ok ? 'It should be clear when you get there.' : 'Heads up, a train should be there when you arrive. ' + waitLine(c.b!.wait);
+        const verdict = c.ok ? this.clearLine(c) : 'Heads up, a train should be there when you arrive. ' + waitLine(c.b!.wait);
         this.say((st.length === 1 ? 'I see you are heading for ' + c.id + ' instead. ' : old + ' Avenue is behind us now, so ' + c.id + ' is next. ') + verdict, { call: true, priority: 'urgent' });
         return;
       }
@@ -374,7 +389,12 @@ export class Trip {
     this.setLastState(st, mine);
     const d = metres(p, mine.c);
     if (this.committed && !this.crossed) {
-      if (d < 120 && v != null && v < 1.5) this.stopSec += dt;
+      const stoppedNow = d < 120 && v != null && v < 1.5;
+      if (stoppedNow) { this.stopSec += dt; this.stopRun += dt; }
+      else { if (this.stopRun >= 3) this.stopEndAt = t; this.stopRun = 0; }
+      // Stopped just short of the tracks with no light or stop sign in between: the gates are probably down.
+      // Ask rather than assume (it could be a queue from the next light), and act on the answer.
+      if (!this.gateAsked && stoppedNow && this.stopRun >= 4 && d < 45 && (this.allowMax[mine.id] ?? 0) === 0 && this.final !== 'train') this.askGate(mine.id);
       this.minD = Math.min(this.minD, d);
       if (this.minD < 45 && d > this.minD + 30) { this.crossed = true; this.outcome(); }
     }
@@ -408,7 +428,9 @@ export class Trip {
   private recheck(mine: Status, t: number) {
     this.recheckN++; this.recheckAt = t;
     const T_ = this.verdictBoth(mine.id, mine.arr, -12), C_ = this.verdictBoth(mine.id, mine.arr, 5);
-    const nv: Verdict | null = T_.train ? 'train' : C_.clear ? 'clear' : null;
+    // never confirm "clear" while you are sitting at the tracks: that stop is most likely the gate
+    const atTracks = this.stopRun >= 2 && !!this.pos && metres(this.pos, mine.c) < 45;
+    const nv: Verdict | null = T_.train ? 'train' : C_.clear && !atTracks ? 'clear' : null;
     this.j('think', 'Rechecked close to the crossing. ' + mine.id + ' Ave ~' + fmt(mine.arr, true) + ': ' + (nv || 'too close to call'));
     const owe = this.hedged || this.final === 'tight', was = this.final;
     const urgent = { call: true, priority: 'urgent' as Priority };
@@ -434,7 +456,8 @@ export class Trip {
         : 'Heads up, ' + mine.id + ' is now too close to call. Be ready to stop.', urgent);
     } else if (owe && mine.arr - t < 12) {
       this.final = 'tight'; this.hedged = false; this.voiced = { x: mine.id, v: 'tight', t };
-      this.say('Still too close to call at ' + mine.id + '. Be ready to stop.', urgent);
+      if (C_.risk) this.say('Watch the gates at ' + mine.id + '. I cannot tell whether ' + trainName(C_.risk) + ' has gone by yet. Be ready to stop.', urgent);
+      else this.say('Still too close to call at ' + mine.id + '. Be ready to stop.', urgent);
     } else if (owe) { this.recheckN = Math.max(0, this.recheckN - 1); this.recheckAt = t - 20; }
   }
 
@@ -453,14 +476,15 @@ export class Trip {
       const already = this.hedged && this.voiced?.x === mine.id;
       this.hedged = true; this.final = 'tight'; this.voiced = { x: mine.id, v: 'tight', t };
       if (already) { this.j('think', 'Still too close to call; already said so.'); return; }
-      this.say('It is tight at ' + mine.id + ', so I will confirm as we get nearer.', { call: true });
+      if (vb.risk) this.say(mine.id + ' should be clear, unless ' + trainName(vb.risk) + ' is running ' + (vb.risk.late ? 'late' : 'early') + '. I will confirm as we get nearer.', { call: true });
+      else this.say('It is tight at ' + mine.id + ', so I will confirm as we get nearer.', { call: true });
       return;
     }
     const v: Verdict = mine.ok ? 'clear' : 'train';
     const same = this.voiced?.x === mine.id && this.voiced.v === v;
     if (this.deviated) {
       this.deviated = false; this.voiced = { x: mine.id, v };
-      this.say('I see you took ' + mine.id + ' instead. ' + (mine.ok ? 'It should be clear when you get there.' : 'Heads up, a train should be there when you arrive. ' + waitLine(mine.b!.wait)), urgent);
+      this.say('I see you took ' + mine.id + ' instead. ' + (mine.ok ? this.clearLine(mine) : 'Heads up, a train should be there when you arrive. ' + waitLine(mine.b!.wait)), urgent);
       return;
     }
     if (same && (this.userPick || (t - (this.voiced!.t || 0) < 25 && !this.hedged))) { this.j('think', 'Still ' + v + '; no need to repeat it.'); return; }
@@ -484,12 +508,31 @@ export class Trip {
     else this.say('Sorry, the train will beat us at ' + mine.id + ' today. ' + waitLine(mine.b!.wait), urgent);
   }
 
+  private async askGate(id: CrossingId) {
+    this.gateAsked = true;
+    const yn = (x: string) => /\b(yes|yeah|yep|yup|down|they are|it is|train)\b/i.test(x) ? true : /\b(no|nope|nah|not|traffic|light|queue|car)\b/i.test(x) ? false : null;
+    const a = await this.ask('Are the gates down at ' + id + '?', (x) => yn(x) != null);
+    const v = yn(a);
+    this.gateConfirmed = v;
+    if (v === false) { this.j('decide', 'You said the gates are up: just traffic'); this.say('Okay, just traffic then.'); return; }
+    if (v === true) this.j('decide', 'You confirmed the gates are down');
+    if (this.final === 'clear') { this.apologised = true; this.say('Sorry, that one is on me. The train must be running off schedule. I will allow more time for it from now on.', { call: true }); }
+    else if (v === true) this.say('Thanks. Hang tight, it should not be long.');
+  }
   private outcome() {
-    const stopped = this.stopSec >= 3; const firm = this.final === 'clear' || this.final === 'train'; const right = (this.final === 'clear') !== stopped;
+    const stopped = this.stopSec >= 3 && this.gateConfirmed !== false; const firm = this.final === 'clear' || this.final === 'train'; const right = (this.final === 'clear') !== stopped;
     this.j('outcome', this.choice + ' Ave: ' + (stopped ? 'stopped about ' + Math.round(this.stopSec) + ' s' : 'went straight through') + ' · ' + (firm ? 'prediction ' + (right ? 'right' : 'wrong') : 'no firm call (too close to call)'));
     this.journal.summary = this.choice + ' Ave · said ' + this.final + ' · ' + (stopped ? 'stopped ' + Math.round(this.stopSec) + ' s' : 'through') + ' · ' + (firm ? (right ? 'right' : 'wrong') : 'no firm call');
     saveTrip(this.journal);
     if (this.advice) this.advice = { ...this.advice, sub: stopped ? 'stopped' : 'through' };
+    if (stopped && !this.host.simulated) {
+      const gateUp = this.stopEndAt ?? nowSec() - 4;
+      this.j('world', 'Moving again at ' + fmt(gateUp, true));
+      const off = inferOffset(this.choice!, gateUp);
+      if (off != null) this.j('think', 'That train ran about ' + Math.abs(off) + ' s ' + (off >= 0 ? 'late' : 'early') + ' against the timetable. Learning from it.');
+      relearn();
+      if (firm && !right && !this.apologised) this.say('Sorry, I got ' + this.choice + ' wrong. ' + (off != null && off < 0 ? 'That train must have been running early.' : 'That train must have been running late.') + ' I will allow more time for it from now on.', { call: true });
+    } else if (firm && !right && !this.host.simulated) this.say('We made it through after all. That train must have been off schedule.');
     this.host.changed();
   }
   arrive() {
@@ -534,6 +577,8 @@ export class Trip {
     const S = this.stateNow(); const s = S.st.find((x) => x.id === id);
     if (!s) return this.to === 'home' && id === '50' ? '50 Avenue is not on your way home.' : id + ' Avenue is behind you.';
     const secs = Math.max(0, Math.round(s.arr - S.t));
+    const r = this.riskFor(s);
+    if (s.ok && r) return s.id + ' Avenue should be clear, unless ' + trainName(r) + ' is running ' + (r.late ? 'late' : 'early') + '. ' + etaP(secs);
     return s.ok ? s.id + ' Avenue looks clear. ' + etaP(secs) : s.id + ' Avenue has a train due when you get there. ' + etaP(secs) + ' ' + waitLine(s.b!.wait);
   }
 }

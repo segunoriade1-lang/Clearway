@@ -65,6 +65,15 @@ The streets, signals and stop signs live in `src/engine/network.ts`. The simulat
 
 Off the mapped streets (still downtown on the way to work), you join Macleod from the north, and your usual drive time is used until you are close.
 
+## Trains that run off the timetable
+
+Calgary's live transit feed covers buses only, so Clearway plans from the timetable. To stay honest about that:
+- **Naming the risky train:** each crossing has a tolerance for how late, or early, a train may run. A "clear" that only holds if a train is on time is said plainly: "58 should be clear, unless the 7:05 AM northbound train is running late."
+- **Firm calls:** a firm call must survive that tolerance as well as the lights.
+- **At the tracks:** if you stop just short of the tracks, with no light in between, Clearway asks "Are the gates down at 58?" It never confirms "clear" while you're sitting there. If it had said clear, it owns the miss.
+- **Learning (`src/engine/learn.ts`):** after each real stop at a gate, it compares when you got moving again with when the timetable says the gate should lift. That gives one sample of how late or early the train ran.
+- **Adjusting:** the crossing's tolerance moves toward what you've seen, gently at first (defaults: 30 s late, 10 s early). Simulator trips are never used.
+
 ## Typing mode (for testing)
 
 Settings → "Type instead of talking" is on for everyone for now, on real drives as well as in the simulator. During a trip you get a chat box instead of the Talk button, and Clearway's replies show as text. You can turn "Read replies aloud" back on in Settings. Turn-taking runs through the same agent:

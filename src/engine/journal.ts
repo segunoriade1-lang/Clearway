@@ -6,6 +6,8 @@ export interface Journal {
   id: number; date: string; to: 'home' | 'work' | null; summary: string;
   events: { t: number; kind: JournalKind; text: string }[];
   speech?: string[];
+  /** a simulator trip: never used to learn how the real trains run */
+  sim?: boolean;
 }
 export const newJournal = (): Journal => ({
   id: Date.now(), date: new Date().toLocaleString('en-CA', { timeZone: 'America/Edmonton', dateStyle: 'medium', timeStyle: 'short' }), to: null, summary: 'In progress', events: [],
