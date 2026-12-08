@@ -6,4 +6,4 @@ The source is on the `rebuild` branch. To publish, run `npm run deploy` there.
 - App: https://segunoriade1-lang.github.io/Clearway/
 - Original single-file version: https://segunoriade1-lang.github.io/Clearway/legacy.html
 
-Built from rebuild@7e7bc0d.
+Built from rebuild@b18cde3.
