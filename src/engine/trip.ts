@@ -37,6 +37,8 @@ const YES = /^(yes|yeah|yep|ok|okay|sure|alright|fine|sounds good|go with (that|
 const ALLOW: Record<Dest, Record<CrossingId, number>> = { work: { '50': 12, '58': 25, '61': 35 }, home: { '50': 30, '58': 35, '61': 45 } };
 const waitTail = (w: number) => (w < 20 ? 'only a few seconds' : w < 45 ? 'about thirty seconds' : w < 75 ? 'about a minute' : 'a little over a minute');
 const waitLine = (w: number) => (w < 20 ? 'It should only take a few seconds.' : 'Expect ' + waitTail(w) + '.');
+/** Fixes less precise than this are not used for decisions. */
+const ROUGH = 50;
 const etaP = (s: number) => s < 45 ? 'You get there in about thirty seconds.' : s < 90 ? 'You get there in about a minute.' : s < 150 ? 'You get there in about two minutes.' : s < 210 ? 'You get there in about three minutes.' : s < 420 ? 'You get there in about five minutes.' : 'You get there in more than five minutes.';
 
 export class Trip {
@@ -60,6 +62,8 @@ export class Trip {
   /** worst-case delay still ahead (a full red at every light left) */
   allowMax: Partial<Record<CrossingId, number>> = {};
   pastAll = false;
+  /** GPS precision of the latest fix (m), and arrival tracking */
+  acc: number | null = null; roughNoted = false; parkedFor = 0; arriveDist: number | null = null;
   /** stopped at the gate: how long this stop has lasted, when you got moving again, and what you told us */
   stopRun = 0; stopEndAt: number | null = null; gateAsked = false; gateConfirmed: boolean | null = null; apologised = false;
   /** already said where we are heading (before GPS found you) */
@@ -102,7 +106,7 @@ export class Trip {
     if (!this.host.simulated) {
       try { if ('wakeLock' in navigator) this.wake = await navigator.wakeLock.request('screen'); } catch { /* ignore */ }
       try {
-        if ('geolocation' in navigator) this.watch = navigator.geolocation.watchPosition((p) => this.onPosition({ lat: p.coords.latitude, lon: p.coords.longitude }, p.coords.speed), () => this.j('world', 'No GPS: using your usual drive time'), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+        if ('geolocation' in navigator) this.watch = navigator.geolocation.watchPosition((p) => this.onPosition({ lat: p.coords.latitude, lon: p.coords.longitude }, p.coords.speed, p.coords.accuracy), () => this.j('world', 'No GPS: using your usual drive time'), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
       } catch { /* ignore */ }
       this.liveT = setInterval(() => this.refreshLive(), 20000);
     }
@@ -350,8 +354,14 @@ export class Trip {
   }
 
   /* ----------------------------------------------------------- the drive */
-  onPosition(p: LatLon, speed: number | null) {
+  onPosition(p: LatLon, speed: number | null, accuracy?: number | null) {
     if (!this.active) return;
+    // A rough fix (the phone waking up, tall buildings) can be 50-100 m off. Note it, but don't act on it.
+    if (accuracy != null) {
+      this.acc = accuracy;
+      if (accuracy > ROUGH) { if (!this.roughNoted) { this.roughNoted = true; this.j('world', 'GPS is rough (±' + Math.round(accuracy) + ' m); waiting for a better fix'); } this.host.changed(); return; }
+      if (this.roughNoted) { this.roughNoted = false; this.j('world', 'GPS is precise again (±' + Math.round(accuracy) + ' m)'); }
+    }
     const t = nowSec(); const prev = this.pos;
     const dt = this.lastFix != null ? Math.min(10, Math.max(0, t - this.lastFix)) : 0; this.lastFix = t;
     let v = speed;
@@ -360,7 +370,12 @@ export class Trip {
     this.pos = p; this.v = v;
     if (!this.planned) { if (this.to) { this.planned = true; this.plan(true); } return; }
     const pl = this.host.places(); const dest = this.to === 'home' ? pl.home : pl.work;
-    if (dest && metres(p, dest) < 150 && (this.crossed || this.pastAll)) return this.arrive();
+    // Arrived = stopped at the destination, not just near it: your route can pass within 150 m of it first.
+    if (dest && (this.crossed || this.pastAll)) {
+      const dd = metres(p, dest), slack = Math.min(40, this.acc ?? 15);
+      if (dd < 60 + slack && v != null && v < 1.5) this.parkedFor += dt; else this.parkedFor = 0;
+      if ((dd < 60 + slack && this.parkedFor >= 8) || dd < 20) { this.arriveDist = Math.round(dd); return this.arrive(); }
+    }
     if (!this.onAve && prev) {
       for (const c of CROSSINGS) { const dy = (p.lat - c.lat) * M_LAT, dx = Math.abs(p.lon - c.lon) * M_LON, pdx = Math.abs(prev.lon - c.lon) * M_LON; if (Math.abs(dy) < 70 && dx < 500 && dx < pdx - 3) { this.onAve = c.id; break; } }
       if (this.onAve) {
@@ -537,7 +552,7 @@ export class Trip {
   }
   arrive() {
     if (!this.active || this.arrived) return;
-    this.arrived = true; this.j('world', 'Arrived');
+    this.arrived = true; this.j('world', 'Arrived (' + (this.arriveDist ?? '?') + ' m from ' + (this.to === 'home' ? 'home' : 'work') + (this.acc != null ? ', GPS ±' + Math.round(this.acc) + ' m' : '') + ')');
     this.say(this.to === 'home' ? 'You are home. Enjoy your evening.' : 'You have arrived at work. Have a good day.').then(() => this.end(true));
   }
 

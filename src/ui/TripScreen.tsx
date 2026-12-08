@@ -12,7 +12,8 @@ export function TripScreen({ onEnd }: { onEnd: () => void }) {
   const typed = prefs.textMode;
   const cls = 'scr' + (a ? (a.ok ? ' go' : ' stop') : '') + (typed ? ' typed' : '');
   const where = t?.to ? (t.to === 'home' ? 'Heading home' : 'Heading to work') : ' ';
-  const gps = t?.pos ? (t.v != null ? Math.round(t.v * 3.6) + ' km/h' : 'GPS on') : 'Waiting for GPS';
+  const acc = t?.acc != null ? ' · GPS ±' + Math.round(t.acc) + ' m' + (t.acc > 50 ? ' (rough)' : '') : '';
+  const gps = (t?.pos ? (t.v != null ? Math.round(t.v * 3.6) + ' km/h' : 'GPS on') : 'Waiting for GPS') + acc;
   if (typed) return (
     <section id="tScreen" className={cls}>
       <header className="tHead">
